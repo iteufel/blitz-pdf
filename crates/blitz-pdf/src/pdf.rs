@@ -1,6 +1,6 @@
 use crate::text::{TextIndex, TextRun};
 use anyrender::{
-    Paint, Scene,
+    BoxShadowGeometry, Paint, Scene,
     recording::{GlyphRunCommand, RenderCommand},
 };
 use krilla::{
@@ -566,6 +566,9 @@ fn draw_fragment(
                     surface.push_clip_path(&clip, &rule(c.fill));
                     layers.push(1);
                 }
+                RenderCommand::PushMaskLayer(_) => {
+                    return Err("Masks are not supported by the vector PDF backend".into());
+                }
                 RenderCommand::PopLayer => {
                     for _ in 0..layers.pop().ok_or("Unbalanced paint layers")? {
                         surface.pop();
@@ -633,19 +636,33 @@ fn draw_fragment(
                                 .into(),
                         );
                     }
-                    let shape = c.rect.to_rounded_rect(c.radius).to_path(0.01);
-                    if !intersects_page(&shape, c.transform, top, bottom) {
+                    let geometry =
+                        BoxShadowGeometry::new(&c.box_shape, c.offset, c.spread, c.std_dev, c.kind);
+                    if !intersects_page(&geometry.area, c.transform, top, bottom) {
                         continue;
                     }
-                    draw_fill(
+                    let clip = if geometry.needs_clip() {
+                        let Some(clip) = path(&(c.transform * &geometry.area)) else {
+                            continue;
+                        };
+                        surface.push_clip_path(&clip, &FillRule::NonZero);
+                        true
+                    } else {
+                        false
+                    };
+                    let result = draw_fill(
                         surface,
                         cache,
-                        &shape,
+                        &geometry.unblurred_path(),
                         peniko::Fill::NonZero,
                         c.transform,
-                        &Paint::Solid(c.brush),
+                        &Paint::Solid(c.color),
                         None,
-                    )?;
+                    );
+                    if clip {
+                        surface.pop();
+                    }
+                    result?;
                 }
             }
         }

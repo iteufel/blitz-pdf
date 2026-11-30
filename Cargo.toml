@@ -15,40 +15,40 @@ crate-type = ["cdylib", "rlib"]
 wuff = "=0.2.9"
 
 [dependencies]
-blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55", default-features = false, features = ["svg", "woff"] }
-blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55", default-features = false }
-blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55", default-features = false, features = ["svg"] }
-blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55", default-features = false }
-anyrender = "0.14"
+blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false, features = ["svg", "woff"] }
+blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
+blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false, features = ["svg"] }
+blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
+anyrender = "0.15"
 cssparser = "0.38"
 data-url = "0.3"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
 kurbo = "0.13.1"
 peniko = "0.6"
-skrifa = "0.44"
-parley = { version = "0.12", default-features = false, features = ["std"] }
+skrifa = "0.49"
+parley = { version = "0.13", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 serde-wasm-bindgen = "0.6"
 wasm-bindgen = "=0.2.129"
 js-sys = "0.3.106"
-style = { package = "stylo", version = "0.22.0" }
-style_traits = { package = "stylo_traits", version = "0.22.0" }
+style = { package = "stylo", version = "0.24.0" }
+style_traits = { package = "stylo_traits", version = "0.24.0" }
 
 [patch.crates-io]
 # Try registered fonts after CSS/script families, with explicit last-resort fonts.
-fontique = { path = "vendor/fontique" }
+fontique = { path = "vendor/src/fontique" }
 # Enable paged-media properties in Stylo's Servo build, preserving the CSS cascade.
-stylo = { path = "vendor/stylo" }
+stylo = { path = "vendor/src/stylo" }
 # Preserve PDF/A metadata while adding custom XMP and separate modification dates.
-krilla = { path = "vendor/krilla" }
+krilla = { path = "vendor/src/krilla" }
 
 [patch."https://github.com/DioxusLabs/blitz"]
 # Preserve print geometry, paragraph spacing, and report table layout.
-blitz-dom = { path = "vendor/blitz-dom" }
+blitz-dom = { path = "vendor/src/blitz-dom" }
 # Carry source text alongside the exact layouts being painted.
-blitz-paint = { path = "vendor/blitz-paint" }
+blitz-paint = { path = "vendor/src/blitz-paint" }
 
 [profile.release]
 opt-level = "s"

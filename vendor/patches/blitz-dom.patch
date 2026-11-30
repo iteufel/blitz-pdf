@@ -1,0 +1,892 @@
+diff --git upstream/Cargo.toml patched/Cargo.toml
+index ba17d5d..617da5e 100644
+--- upstream/Cargo.toml
++++ patched/Cargo.toml
+@@ -2,12 +2,13 @@
+ name = "blitz-dom"
+ description = "Blitz DOM implementation"
+ documentation = "https://docs.rs/blitz-dom"
+-version.workspace = true
+-license.workspace = true
+-repository.workspace = true
+-categories.workspace = true
+-edition.workspace = true
+-rust-version.workspace = true
++version = "0.3.0-beta.6"
++license = "MIT OR Apache-2.0"
++homepage = "https://github.com/dioxuslabs/blitz"
++repository = "https://github.com/dioxuslabs/blitz"
++categories = ["gui"]
++edition = "2024"
++rust-version = "1.91.0"
+ 
+ [features]
+ default = [
+@@ -46,68 +47,68 @@ devtools = []
+ 
+ [dependencies]
+ # Blitz dependencies
+-blitz-traits = { workspace = true }
+-stylo_taffy = { workspace = true, features = ["default"] }
+-debug_timer = { workspace = true }
++blitz-traits = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
++stylo_taffy = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false, features = ["default"] }
++debug_timer = { version = "0.1.2", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3" }
+ 
+ # Servo dependencies
+-style = { workspace = true }
+-selectors = { workspace = true }
+-cssparser = { workspace = true }
+-style_config = { workspace = true }
+-style_traits = { workspace = true }
+-style_dom = { workspace = true }
+-app_units = { workspace = true }
+-euclid = { workspace = true }
+-atomic_refcell = { workspace = true }
+-markup5ever = { workspace = true }
+-smallvec = { workspace = true }
+-thin-vec = { workspace = true }
++style = { version = "0.24.0", package = "stylo" }
++selectors = { version = "0.43.0", package = "selectors" }
++cssparser = { version = "0.38.0" }
++style_config = { version = "0.24.0", package = "stylo_static_prefs" }
++style_traits = { version = "0.24.0", package = "stylo_traits" }
++style_dom = { version = "0.24.0", package = "stylo_dom" }
++app_units = "0.7.5"
++euclid = "0.22"
++atomic_refcell = "0.1.13"
++markup5ever = "0.40.0"
++smallvec = "1"
++thin-vec = "0.2"
+ 
+ # DioxusLabs dependencies
+-taffy = { workspace = true }
+-anyrender = { workspace = true, optional = true }
++taffy = { version = "0.16.0", default-features = false, features = ["std", "flexbox", "flexbox_balance", "grid", "block_layout", "content_size", "calc", "detailed_layout_info"] }
++anyrender = { version = "0.15.0", optional = true }
+ 
+ # Linebender/Fontations dependencies
+-accesskit = { workspace = true, optional = true }
+-parley = { workspace = true }
+-skrifa = { workspace = true }
+-linebender_resource_handle = { workspace = true }
+-color = { workspace = true }
+-kurbo = { workspace = true }
++accesskit = { version = "0.25", optional = true }
++parley = { version = "0.13", default-features = false, features = ["std"] }
++skrifa = { version = "0.49", default-features = false, features = ["std"] }
++linebender_resource_handle = "0.1"
++color = "0.3"
++kurbo = "0.13.1"
+ 
+ # Unicode
+-icu_casemap = { workspace = true, optional = true }
+-icu_locale_core = { workspace = true }
+-icu_properties = { workspace = true }
+-icu_segmenter = { workspace = true }
+-writeable = { workspace = true, optional = true }
++icu_casemap = { version = "2.3", default-features = false, features = ["compiled_data"], optional = true }
++icu_locale_core = { version = "2.3", default-features = false }
++icu_properties = { version = "2.3", default-features = false, features = ["compiled_data"] }
++icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
++writeable = { version = "0.6", default-features = false, optional = true }
+ 
+ # Other dependencies
+-slotmap = { workspace = true }
+-bitflags = { workspace = true }
+-tracing = { workspace = true, optional = true }
+-rayon = { workspace = true }
++slotmap = "1.0.7"
++bitflags = "2.8.0"
++tracing = { version = "0.1.40", optional = true }
++rayon = "1"
+ 
+ # Media & Decoding
+-image = { workspace = true }
+-usvg = { workspace = true, optional = true }
+-png = { workspace = true, optional = true }
+-svgtypes = { workspace = true, optional = true }
+-wuff = { workspace = true, optional = true }
+-html-escape = { workspace = true }
+-percent-encoding = { workspace = true }
++image = { version = "0.25.6", default-features = false }
++usvg = { version = "0.50.0", optional = true }
++png = { version = "0.18", optional = true }
++svgtypes = { version = "0.16.2", optional = true }
++wuff = { version = "0.2", optional = true }
++html-escape = "0.2.13"
++percent-encoding = "2.3.1"
+ 
+ # IO & Networking
+-url = { workspace = true }
++url = "2.5.0"
+ 
+ # Input
+-keyboard-types = { workspace = true }
+-cursor-icon = { workspace = true }
+-thread_local = { workspace = true, optional = true }
++keyboard-types = "0.8"
++cursor-icon = "1"
++thread_local = { version = "1", optional = true }
+ 
+ # WASM
+-web-time = { workspace = true }
++web-time = "1"
+ 
+ # HACK: Blitz doesn't need to depend on objc2 directly. But this feature flag is necessary
+ # to prevent debug builds from panicking.
+diff --git upstream/src/config.rs patched/src/config.rs
+index 65f4359..0f941c7 100644
+--- upstream/src/config.rs
++++ patched/src/config.rs
+@@ -32,6 +32,10 @@ pub enum StyleThreading {
+ pub struct DocumentConfig {
+     /// The initial `Viewport`
+     pub viewport: Option<Viewport>,
++    /// Exact CSS viewport dimensions, independent of the integer window size.
++    pub layout_viewport: Option<(f32, f32)>,
++    /// Snap box edges to whole CSS pixels. Disable for vector output.
++    pub round_layout: bool,
+     /// The base url which relative URLs are resolved against
+     pub base_url: Option<String>,
+     /// User Agent stylesheets, in cascade order. Defaults to `vec![UserAgentStylesheet::default_sheet()]`.
+@@ -77,6 +81,8 @@ impl Default for DocumentConfig {
+     fn default() -> Self {
+         Self {
+             viewport: None,
++            layout_viewport: None,
++            round_layout: true,
+             base_url: None,
+             ua_stylesheets: vec![UserAgentStylesheet::default_sheet()],
+             net_provider: None,
+diff --git upstream/src/document.rs patched/src/document.rs
+index d9ef08b..4ab835d 100644
+--- upstream/src/document.rs
++++ patched/src/document.rs
+@@ -259,6 +259,8 @@ pub struct BaseDocument {
+     pub(crate) devtool_settings: DevtoolSettings,
+     // Viewport details such as the dimensions, HiDPI scale, and zoom factor,
+     pub(crate) viewport: Viewport,
++    pub(crate) layout_viewport: Option<(f32, f32)>,
++    pub(crate) round_layout: bool,
+     /// CSS media type used to evaluate `@media` rules.
+     pub(crate) media_type: MediaType,
+     /// Changes to the stylist [`Device`] that have been requested since the
+@@ -497,7 +499,12 @@ impl BaseDocument {
+ 
+         let viewport = config.viewport.unwrap_or_default();
+         let media_type = config.media_type.unwrap_or_else(MediaType::screen);
+-        let device = make_device(&viewport, media_type.clone(), font_ctx.clone());
++        let device = make_device(
++            &viewport,
++            config.layout_viewport,
++            media_type.clone(),
++            font_ctx.clone(),
++        );
+         let stylist = Stylist::new(device, QuirksMode::NoQuirks);
+         let snapshots = SnapshotMap::new();
+         let nodes = Box::new(NodeTree::new());
+@@ -537,6 +544,8 @@ impl BaseDocument {
+             snapshots,
+             nodes_to_id,
+             viewport,
++            layout_viewport: config.layout_viewport,
++            round_layout: config.round_layout,
+             media_type,
+             pending_device_changes: DeviceChanges::empty(),
+             flags: DocumentFlags::empty(),
+@@ -2416,6 +2425,14 @@ impl BaseDocument {
+         self.queue_device_changes(changes);
+     }
+ 
++    /// Set exact CSS dimensions for a vector/paged layout without changing its scale.
++    pub fn set_layout_viewport(&mut self, size: Option<(f32, f32)>) {
++        if self.layout_viewport != size {
++            self.layout_viewport = size;
++            self.queue_device_changes(DeviceChanges::VIEWPORT_SIZE);
++        }
++    }
++
+     /// Returns the current CSS media type used to evaluate `@media` rules.
+     pub fn media_type(&self) -> &MediaType {
+         &self.media_type
+@@ -2527,7 +2544,11 @@ impl BaseDocument {
+             return;
+         }
+ 
+-        let media_data = make_media_data(&self.viewport, self.media_type.clone());
++        let media_data = make_media_data(
++            &self.viewport,
++            self.layout_viewport,
++            self.media_type.clone(),
++        );
+         let device = self.stylist.device_mut();
+         let old_viewport_size = device.au_viewport_size();
+         device.set_media_data(media_data);
+diff --git upstream/src/iframe.rs patched/src/iframe.rs
+index 566ce00..62b9472 100644
+--- upstream/src/iframe.rs
++++ patched/src/iframe.rs
+@@ -56,6 +56,8 @@ impl BaseDocument {
+     ) -> DocumentConfig {
+         DocumentConfig {
+             viewport: None,
++            layout_viewport: None,
++            round_layout: self.round_layout,
+             base_url,
+             ua_stylesheets: vec![UserAgentStylesheet::default_sheet()],
+             net_provider: Some(self.net_provider.clone()),
+diff --git upstream/src/layout/construct.rs patched/src/layout/construct.rs
+index e29794a..f0be64c 100644
+--- upstream/src/layout/construct.rs
++++ patched/src/layout/construct.rs
+@@ -3,7 +3,7 @@ use core::str;
+ use std::sync::Arc;
+ use stylo_taffy::CopyStyleGetters;
+ 
+-use markup5ever::{QualName, local_name, ns};
++use markup5ever::{QualName, local_name};
+ use parley::StyleProperty;
+ use style::{
+     computed_values::position::T as PositionProperty,
+@@ -127,57 +127,64 @@ impl LayoutChildren {
+     }
+ 
+     fn create_anonymous_block(&mut self, container_node_id: NodeId, doc: &mut BaseDocument) {
+-        use style::selector_parser::PseudoElement;
+-
+-        const NAME: QualName = QualName {
+-            prefix: None,
+-            ns: ns!(html),
+-            local: local_name!("div"),
+-        };
+-        let node_id = doc.create_node(NodeData::AnonymousBlock(Box::new(ElementData::new(
+-            NAME,
+-            Vec::new(),
+-        ))));
+-
+-        // Set style data
+-        let parent_style = doc.nodes[container_node_id].primary_styles().unwrap();
+-        let read_guard = doc.guard.read();
+-        let guards = StylesheetGuards::same(&read_guard);
+-        let style = doc.stylist.style_for_anonymous::<BlitzNode>(
+-            &guards,
+-            &PseudoElement::ServoAnonymousBox,
+-            &parent_style,
+-        );
+-        let mut stylo_element_data = StyloElementData {
+-            damage: ALL_DAMAGE,
+-            ..Default::default()
+-        };
+-        drop(parent_style);
+-
+-        stylo_element_data.styles.primary = Some(style);
+-        stylo_element_data.set_restyled();
+-
+-        *doc.nodes[node_id]
+-            .stylo_element_data_mut()
+-            .ensure_init_mut() = stylo_element_data;
+-
+-        if doc.nodes[container_node_id]
+-            .flags
+-            .contains(NodeFlags::IS_IN_DOCUMENT)
+-        {
+-            doc.nodes[node_id].flags.insert(NodeFlags::IS_IN_DOCUMENT);
+-        }
+-        doc.nodes[node_id].parent = Some(container_node_id);
+-        doc.nodes[node_id]
+-            .layout_parent
+-            .set(Some(container_node_id));
+-
++        let node_id = create_anonymous_box(doc, container_node_id, Display::Block);
+         self.children.push(node_id);
+         self.anonymous_block_id = Some(node_id);
+         self.anonymous_blocks.push(node_id);
+     }
+ }
+ 
++pub(super) fn anonymous_box_style(
++    doc: &BaseDocument,
++    parent_id: NodeId,
++    display: Display,
++) -> style::servo_arc::Arc<style::properties::ComputedValues> {
++    let parent_style = doc.nodes[parent_id].primary_styles().unwrap();
++    let read_guard = doc.guard.read();
++    let guards = StylesheetGuards::same(&read_guard);
++    let mut style = doc.stylist.style_for_anonymous::<BlitzNode>(
++        &guards,
++        &style::selector_parser::PseudoElement::ServoAnonymousBox,
++        &parent_style,
++    );
++    let box_style = style::servo_arc::Arc::make_mut(&mut style).mutate_box();
++    box_style.set_display(display);
++    box_style.original_display = display;
++    style
++}
++
++/// Create a layout-only wrapper without changing the DOM or selector matching.
++/// Its owner must retain the ID in `anonymous_blocks` for reconstruction cleanup.
++pub(super) fn create_anonymous_box(
++    doc: &mut BaseDocument,
++    parent_id: NodeId,
++    display: Display,
++) -> NodeId {
++    let style = anonymous_box_style(doc, parent_id, display);
++    let node_id = doc.create_node(NodeData::AnonymousBlock(Box::new(ElementData::new(
++        DUMMY_NAME.clone(),
++        Vec::new(),
++    ))));
++    let mut data = StyloElementData {
++        damage: ALL_DAMAGE,
++        ..Default::default()
++    };
++    data.styles.primary = Some(style);
++    data.set_restyled();
++    *doc.nodes[node_id]
++        .stylo_element_data_mut()
++        .ensure_init_mut() = data;
++    if doc.nodes[parent_id]
++        .flags
++        .contains(NodeFlags::IS_IN_DOCUMENT)
++    {
++        doc.nodes[node_id].flags.insert(NodeFlags::IS_IN_DOCUMENT);
++    }
++    doc.nodes[node_id].parent = Some(parent_id);
++    doc.nodes[node_id].layout_parent.set(Some(parent_id));
++    node_id
++}
++
+ fn push_children_and_pseudos(layout_children: &mut ThinVec<NodeId>, node: &Node) {
+     if let Some(before) = node.before() {
+         layout_children.push(before);
+@@ -568,7 +575,8 @@ fn collect_layout_children_with_wrap(
+         }
+ 
+         DisplayInside::Table => {
+-            let (table_context, tlayout_children) = build_table_context(doc, container_node_id);
++            let (table_context, tlayout_children) =
++                build_table_context(doc, container_node_id, &mut out.anonymous_blocks);
+             #[allow(clippy::arc_with_non_send_sync)]
+             let data = SpecialElementData::TableRoot(Arc::new(table_context));
+             doc.nodes[container_node_id]
+@@ -925,7 +933,7 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
+     if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
+         let mut text_input_data = TextInputData::new(is_multiline);
+         let editor = &mut text_input_data.editor;
+-        editor.set_text(&initial_text);
++        editor.set_text(&super::text_controls::strip_text_controls(&initial_text));
+         element.special_data = SpecialElementData::TextInput(text_input_data);
+ 
+         // An input focused before its editor existed (e.g. focused before the first layout)
+diff --git upstream/src/layout/damage.rs patched/src/layout/damage.rs
+index b4eb03f..593c457 100644
+--- upstream/src/layout/damage.rs
++++ patched/src/layout/damage.rs
+@@ -221,6 +221,20 @@ impl BaseDocument {
+         let anonymous_blocks = std::mem::take(&mut self.nodes[node_id].anonymous_blocks);
+         let mut damage_for_parent = RestyleDamage::empty();
+         for &anonymous_id in &anonymous_blocks {
++            // Table fixup boxes retain their row/cell role and inherit from
++            // their actual table-part parent, which may be a row group or row.
++            let table_parent = self.nodes.get(anonymous_id).and_then(|node| {
++                let display = node.display_style()?;
++                matches!(
++                    display.inside(),
++                    DisplayInside::TableRow | DisplayInside::TableCell
++                )
++                .then_some((node.parent?, display))
++            });
++            let style = table_parent.map_or_else(
++                || style.clone(),
++                |(parent, display)| super::construct::anonymous_box_style(self, parent, display),
++            );
+             let (mut damage, changed) = {
+                 // Skip boxes whose node, style data, or previous style is unavailable.
+                 let Some(node) = self.nodes.get_mut(anonymous_id) else {
+diff --git upstream/src/layout/inline/build.rs patched/src/layout/inline/build.rs
+index 6cea481..3302cb3 100644
+--- upstream/src/layout/inline/build.rs
++++ patched/src/layout/inline/build.rs
+@@ -16,6 +16,7 @@ use crate::{
+     NodeData,
+     layout::list::BULLET_FONT_FAMILY,
+     layout::replaced::is_inline_box_element,
++    layout::text_controls::strip_text_controls,
+     layout::text_transform::{CaseTransform, TextTransformer},
+     node::{ListItemLayout, ListItemLayoutPosition, Marker, TextBrush, TextLayout},
+     stylo_to_parley,
+@@ -37,7 +38,7 @@ pub(crate) fn build_inline_layout_into(
+             .and_then(|parent_id| nodes[parent_id].primary_styles())
+     });
+ 
+-    let parley_style = root_node_style
++    let mut parley_style = root_node_style
+         .as_ref()
+         .map(|s| stylo_to_parley::style(inline_context_root_node_id, s))
+         .unwrap_or_else(|| parley::TextStyle {
+@@ -45,6 +46,12 @@ pub(crate) fn build_inline_layout_into(
+             ..Default::default()
+         });
+ 
++    // The formatting-context root's vertical-align positions its box in its
++    // parent (for example a middle-aligned table cell), not its own text runs.
++    // Passing it to Parley shifts the root against its own strut and inflates
++    // every line. Descendant inline spans still use their own vertical-align.
++    parley_style.vertical_align = parley::VerticalAlign::BASELINE;
++
+     // Create a parley tree builder
+     let mut builder = layout_ctx.tree_builder(font_ctx, scale, true, &parley_style);
+     if let Some(style) = root_node_style.as_deref() {
+@@ -310,8 +317,8 @@ pub(crate) fn build_inline_layout_into(
+                 // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
+                 // dbg!(&data.content);
+ 
+-                let text =
+-                    text_transformer.transform(&data.content, parent_text_transform, builder);
++                let content = strip_text_controls(&data.content);
++                let text = text_transformer.transform(&content, parent_text_transform, builder);
+                 builder.push_text(text);
+             }
+             NodeData::Comment { .. } => {
+diff --git upstream/src/layout/inline/layout.rs patched/src/layout/inline/layout.rs
+index 9eefa4b..ef72dc9 100644
+--- upstream/src/layout/inline/layout.rs
++++ patched/src/layout/inline/layout.rs
+@@ -276,12 +276,15 @@ impl LayoutPassState<'_> {
+             .maybe_max(padding_border_size);
+ 
+         // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+-        // is ComputeSize (and thus the container's size is all that we're interested in)
++        // is ComputeSize (and thus the container's size is all that we're interested in).
++        // A zero-height inline context must still compute its collapsing margins;
++        // from_outer_size would incorrectly prevent collapse through an empty span.
+         if run_mode == RunMode::ComputeSize {
+             if let Size {
+                 width: Some(width),
+                 height: Some(height),
+             } = styled_based_known_dimensions
++                && height > 0.0
+             {
+                 return LayoutOutput::from_outer_size(Size { width, height });
+             }
+@@ -451,25 +454,6 @@ impl LayoutPassState<'_> {
+             overflow.x.is_scroll_container() || overflow.y.is_scroll_container();
+         drop(style);
+ 
+-        // Empty content still contributes the box's preferred and minimum sizes.
+-        if !has_styles_preventing_being_collapsed_through
+-            && node_size == Size::NONE
+-            && node_min_size == Size::NONE
+-            && aspect_ratio.is_none()
+-            && inline_layout.text.is_empty()
+-            && inline_layout.layout.inline_boxes().len() == 0
+-        {
+-            // Put layout back
+-            self.nodes[node_id]
+-                .data
+-                .downcast_element_mut()
+-                .unwrap()
+-                .inline_layout_data = Some(inline_layout);
+-            return LayoutOutput::from_outer_size(
+-                Size::ZERO.maybe_max(container_pb.sum_axes().map(Some)),
+-            );
+-        }
+-
+         // Compute available space
+         let available_space = Size {
+             width: known_dimensions
+diff --git upstream/src/layout/list.rs patched/src/layout/list.rs
+index f94c17c..4a2f87d 100644
+--- upstream/src/layout/list.rs
++++ patched/src/layout/list.rs
+@@ -74,7 +74,13 @@ fn node_list_item_child(
+     let styles = node.primary_styles().unwrap();
+     let list_style_type = styles.get_list_style_type();
+     let list_style_position = styles.clone_list_style_position();
+-    let marker = marker_for_style(list_style_type, index)?;
++    let mut marker = marker_for_style(list_style_type, index)?;
++    if let Marker::String(text) = &mut marker {
++        // Store the same text that is shaped so paint-time Unicode ranges stay valid.
++        if let std::borrow::Cow::Owned(filtered) = super::text_controls::strip_text_controls(text) {
++            *text = filtered;
++        }
++    }
+ 
+     let position = match list_style_position {
+         ListStylePosition::Inside => ListItemLayoutPosition::Inside,
+diff --git upstream/src/layout/mod.rs patched/src/layout/mod.rs
+index b6a4cf8..9520434 100644
+--- upstream/src/layout/mod.rs
++++ patched/src/layout/mod.rs
+@@ -31,6 +31,7 @@ pub(crate) mod list;
+ pub(crate) mod paint_tree;
+ pub(crate) mod replaced;
+ pub(crate) mod table;
++mod text_controls;
+ pub(crate) mod text_transform;
+ #[cfg(feature = "writing-mode")]
+ pub(crate) mod writing_mode;
+diff --git upstream/src/layout/table.rs patched/src/layout/table.rs
+index 8f99427..84cadb9 100644
+--- upstream/src/layout/table.rs
++++ patched/src/layout/table.rs
+@@ -13,7 +13,7 @@ use style::values::computed::calc::CalcPercentageLeaf;
+ use style::values::computed::length_percentage::{
+     CalcLengthPercentage, CalcNode, ComputedLeaf, Unpacked as UnpackedLengthPercentage,
+ };
+-use style::values::computed::{Length, LengthPercentage};
++use style::values::computed::{Display, Length, LengthPercentage};
+ use style::values::generics::Optional;
+ use style::values::specified::box_::{DisplayInside, DisplayOutside};
+ use style::{
+@@ -28,10 +28,109 @@ use taffy::{
+ 
+ use crate::BaseDocument;
+ use crate::layout::LayoutPassState;
++use thin_vec::ThinVec;
+ 
++use super::construct::create_anonymous_box;
+ use super::damage::{CONSTRUCT_BOX, CONSTRUCT_DESCENDENT, CONSTRUCT_FC};
+ use super::resolve_calc_value;
+ 
++/// CSS 2.1 §17.2.1: consecutive improper table children share an anonymous
++/// row, and consecutive non-cell row children share an anonymous cell.
++/// Keep these boxes out of the DOM so selectors still see the author's tree.
++fn table_children(
++    doc: &mut BaseDocument,
++    parent_id: NodeId,
++    children: &[NodeId],
++    anonymous: &mut ThinVec<NodeId>,
++) -> Vec<NodeId> {
++    fn flatten(doc: &BaseDocument, children: &[NodeId], output: &mut Vec<NodeId>) {
++        for &id in children {
++            let node = &doc.nodes[id];
++            if node.data.kind() == crate::node::NodeKind::Comment {
++                continue;
++            }
++            if node
++                .display_style()
++                .is_some_and(|d| d.inside() == DisplayInside::Contents)
++            {
++                flatten(doc, &node.children, output);
++            } else {
++                output.push(id);
++            }
++        }
++    }
++    let is_row = doc.nodes[parent_id]
++        .display_style()
++        .is_some_and(|d| d.inside() == DisplayInside::TableRow);
++    let mut flat = Vec::new();
++    flatten(doc, children, &mut flat);
++    let mut output = Vec::new();
++    let mut pending = Vec::new();
++    let flush = |doc: &mut BaseDocument,
++                 pending: &mut Vec<NodeId>,
++                 output: &mut Vec<NodeId>,
++                 anonymous: &mut ThinVec<NodeId>| {
++        if pending
++            .iter()
++            .any(|id| !doc.nodes[*id].is_collapsible_whitespace_node())
++        {
++            let display = if is_row {
++                Display::TableCell
++            } else {
++                Display::TableRow
++            };
++            let id = create_anonymous_box(doc, parent_id, display);
++            doc.nodes[id].children.extend(pending.drain(..));
++            anonymous.push(id);
++            output.push(id);
++        } else {
++            pending.clear();
++        }
++    };
++    for id in flat {
++        let node = &doc.nodes[id];
++        let display = node.display_style();
++        let is_oof = node
++            .primary_styles()
++            .is_some_and(|s| s.clone_position().is_absolutely_positioned());
++        // Hidden and out-of-flow siblings do not split a consecutive run of
++        // in-flow content into separate anonymous cells (and separate margins).
++        if is_oof || display.is_some_and(|d| d.outside() == DisplayOutside::None) {
++            output.push(id);
++            continue;
++        }
++        let proper = display.is_some_and(|d| {
++            if is_row {
++                matches!(
++                    d.inside(),
++                    DisplayInside::TableCell
++                        | DisplayInside::TableColumn
++                        | DisplayInside::TableColumnGroup
++                )
++            } else {
++                d.outside() == DisplayOutside::TableCaption
++                    || matches!(
++                        d.inside(),
++                        DisplayInside::TableRow
++                            | DisplayInside::TableRowGroup
++                            | DisplayInside::TableHeaderGroup
++                            | DisplayInside::TableFooterGroup
++                            | DisplayInside::TableColumn
++                            | DisplayInside::TableColumnGroup
++                    )
++            }
++        });
++        if proper {
++            flush(doc, &mut pending, &mut output, anonymous);
++            output.push(id);
++        } else {
++            pending.push(id);
++        }
++    }
++    flush(doc, &mut pending, &mut output, anonymous);
++    output
++}
++
+ pub struct TableTreeWrapper<'a, 'doc> {
+     pub(crate) doc: &'a mut LayoutPassState<'doc>,
+     pub(crate) ctx: Arc<TableContext>,
+@@ -206,6 +305,7 @@ fn percent_plus_length(
+ pub(crate) fn build_table_context(
+     doc: &mut BaseDocument,
+     table_root_node_id: NodeId,
++    anonymous: &mut ThinVec<NodeId>,
+ ) -> (TableContext, Vec<NodeId>) {
+     let mut cells: Vec<TableCell> = Vec::new();
+     let mut oof_children: Vec<(NodeId, taffy::Position)> = Vec::new();
+@@ -216,7 +316,7 @@ pub(crate) fn build_table_context(
+     let wm = table_wm(doc, table_root_node_id);
+     let root_node = &mut doc.nodes[table_root_node_id];
+ 
+-    let children = std::mem::take(&mut root_node.children);
++    let dom_children = std::mem::take(&mut root_node.children);
+ 
+     let Some(stylo_styles) = root_node.primary_styles() else {
+         panic!("Ignoring table because it has no styles");
+@@ -244,6 +344,8 @@ pub(crate) fn build_table_context(
+ 
+     drop(stylo_styles);
+ 
++    let children = table_children(doc, table_root_node_id, &dom_children, anonymous);
++
+     let mut columns: Vec<TableColumn> = Vec::new();
+     let mut column_sizes: Vec<taffy::TrackSizingFunction> = Vec::new();
+     for child_id in children.iter().copied() {
+@@ -291,6 +393,7 @@ pub(crate) fn build_table_context(
+                 &mut column_sizes,
+                 &mut first_cell_border,
+                 &mut percent_columns,
++                anonymous,
+             );
+         }
+     }
+@@ -420,7 +523,7 @@ pub(crate) fn build_table_context(
+         .chain(oof_children.iter().map(|(node_id, _)| *node_id))
+         .collect();
+     let root_node = &mut doc.nodes[table_root_node_id];
+-    root_node.children = children;
++    root_node.children = dom_children;
+ 
+     (
+         TableContext {
+@@ -529,10 +632,11 @@ fn collect_table_cells(
+     columns: &mut Vec<TrackSizingFunction>,
+     first_cell_border: &mut Option<ServoArc<Border>>,
+     percent_columns: &mut Vec<(u16, f32, f32)>,
++    anonymous: &mut ThinVec<NodeId>,
+ ) {
+     let node = &mut doc.nodes[node_id];
+ 
+-    if !node.is_element() {
++    if node.element_data().is_none() {
+         return;
+     }
+ 
+@@ -561,7 +665,8 @@ fn collect_table_cells(
+         | DisplayInside::TableFooterGroup
+         | DisplayInside::Contents => {
+             let first_row = rows.len();
+-            let children = std::mem::take(&mut doc.nodes[node_id].children);
++            let dom_children = doc.nodes[node_id].children.clone();
++            let children = table_children(doc, node_id, &dom_children, anonymous);
+             for child_id in children.iter().copied() {
+                 doc.nodes[child_id]
+                     .remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
+@@ -579,9 +684,9 @@ fn collect_table_cells(
+                     columns,
+                     first_cell_border,
+                     percent_columns,
++                    anonymous,
+                 );
+             }
+-            doc.nodes[node_id].children = children;
+             if display.inside() != DisplayInside::Contents {
+                 for row in &mut rows[first_row..] {
+                     row.group.get_or_insert(node_id);
+@@ -604,7 +709,8 @@ fn collect_table_cells(
+                 is_constrained: height.is_some(),
+             });
+ 
+-            let children = std::mem::take(&mut doc.nodes[node_id].children);
++            let dom_children = doc.nodes[node_id].children.clone();
++            let children = table_children(doc, node_id, &dom_children, anonymous);
+             for child_id in children.iter().copied() {
+                 collect_table_cells(
+                     doc,
+@@ -620,9 +726,9 @@ fn collect_table_cells(
+                     columns,
+                     first_cell_border,
+                     percent_columns,
++                    anonymous,
+                 );
+             }
+-            doc.nodes[node_id].children = children;
+         }
+         DisplayInside::TableCell => {
+             // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
+@@ -730,6 +836,10 @@ fn collect_table_cells(
+             }
+ 
+             style.size.width = style_helpers::auto();
++            // A cell's max-width constrains its intrinsic contribution, not the
++            // final column width. The cell's own style still supplies the limit
++            // during intrinsic measurement; the grid must be allowed to stretch it.
++            style.max_size.width = style_helpers::auto();
+             cells.push(TableCell {
+                 node_id,
+                 row: row.saturating_sub(1),
+@@ -819,10 +929,16 @@ impl taffy::LayoutPartialTree for TableTreeWrapper<'_, '_> {
+     fn compute_child_layout(
+         &mut self,
+         node_id: taffy::NodeId,
+-        inputs: taffy::tree::LayoutInput,
++        mut inputs: taffy::tree::LayoutInput,
+     ) -> taffy::LayoutOutput {
+         let cell = &self.ctx.cells[usize::from(node_id)];
+         let node_id = crate::taffy_node_id(cell.node_id);
++        if inputs.known_dimensions.width.is_some() {
++            // Column/row sizing has already applied the cell's constraints.
++            // Reapplying max-width here would shrink its contents back to zero
++            // for the common td { max-width: 0 } equal-column pattern.
++            inputs.sizing_mode = taffy::SizingMode::ContentSize;
++        }
+         self.doc.compute_child_layout(node_id, inputs)
+     }
+ }
+diff --git patched/src/layout/text_controls.rs patched/src/layout/text_controls.rs
+new file mode 100644
+index 0000000..868551e
+--- /dev/null
++++ patched/src/layout/text_controls.rs
+@@ -0,0 +1,16 @@
++use std::borrow::Cow;
++
++/// Omit non-whitespace ASCII controls before shaping. They have no printable
++/// meaning, but can otherwise produce .notdef glyphs and unwanted advances.
++/// Keep CSS whitespace (TAB, LF, FF, CR) for normal whitespace processing.
++pub(super) fn strip_text_controls(text: &str) -> Cow<'_, str> {
++    fn is_text_control(c: char) -> bool {
++        matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{e}'..='\u{1f}' | '\u{7f}')
++    }
++
++    if text.chars().any(is_text_control) {
++        Cow::Owned(text.chars().filter(|&c| !is_text_control(c)).collect())
++    } else {
++        Cow::Borrowed(text)
++    }
++}
+diff --git upstream/src/layout/writing_mode.rs patched/src/layout/writing_mode.rs
+index bd0cf86..10773f7 100644
+--- upstream/src/layout/writing_mode.rs
++++ patched/src/layout/writing_mode.rs
+@@ -258,20 +258,22 @@ impl LayoutPassState<'_> {
+             y: parent_pos.y + unrounded.location.y,
+         };
+         let size = unrounded.size;
++        let round_layout = self.round_layout;
++        let round = |v: f32| if round_layout { v.round() } else { v };
+         // As in `taffy::round_layout`: the box's outer edges are rounded in absolute coordinates and
+         // every inner edge is rounded relative to them, so adjacent boxes never overlap or gap.
+         let rounded_pos = Point {
+-            x: pos.x.round(),
+-            y: pos.y.round(),
++            x: round(pos.x),
++            y: round(pos.y),
+         };
+         let rounded_end = Point {
+-            x: (pos.x + size.width).round(),
+-            y: (pos.y + size.height).round(),
++            x: round(pos.x + size.width),
++            y: round(pos.y + size.height),
+         };
+-        let from_left = |v: f32| (pos.x + v).round() - rounded_pos.x;
+-        let from_top = |v: f32| (pos.y + v).round() - rounded_pos.y;
+-        let from_right = |v: f32| rounded_end.x - (pos.x + size.width - v).round();
+-        let from_bottom = |v: f32| rounded_end.y - (pos.y + size.height - v).round();
++        let from_left = |v: f32| round(pos.x + v) - rounded_pos.x;
++        let from_top = |v: f32| round(pos.y + v) - rounded_pos.y;
++        let from_right = |v: f32| rounded_end.x - round(pos.x + size.width - v);
++        let from_bottom = |v: f32| rounded_end.y - round(pos.y + size.height - v);
+ 
+         let mut layout = unrounded;
+         layout.location = Point {
+diff --git upstream/src/resolve.rs patched/src/resolve.rs
+index 39cd91d..755b1f6 100644
+--- upstream/src/resolve.rs
++++ patched/src/resolve.rs
+@@ -462,7 +462,17 @@ impl BaseDocument {
+         #[cfg(feature = "writing-mode")]
+         state.physicalise_and_round_layout(root_element_id);
+         #[cfg(not(feature = "writing-mode"))]
+-        taffy::round_layout(&mut state, root_element_id);
++        if state.round_layout {
++            taffy::round_layout(&mut state, root_element_id);
++        } else {
++            // Publish geometry before resolving transforms and paint bounds, so
++            // measurement, pagination and vector painting use the same boxes.
++            for (_, node) in state.nodes.iter_mut() {
++                if node.element_data().is_some() {
++                    *node.final_layout_mut() = *node.unrounded_layout();
++                }
++            }
++        }
+ 
+         // println!("\n\n");
+         // taffy::print_tree(self, root_node_id)
+diff --git upstream/src/stylo/device.rs patched/src/stylo/device.rs
+index 841a6c4..fa62a92 100644
+--- upstream/src/stylo/device.rs
++++ patched/src/stylo/device.rs
+@@ -63,6 +63,7 @@ impl DeviceChanges {
+ 
+ pub(crate) fn make_device(
+     viewport: &Viewport,
++    layout_viewport: Option<(f32, f32)>,
+     media_type: MediaType,
+     font_ctx: Arc<Mutex<FontContext>>,
+ ) -> Device {
+@@ -70,14 +71,18 @@ pub(crate) fn make_device(
+         ComputedValues::initial_values_with_font_override(Font::initial_values()),
+         Box::new(BlitzFontMetricsProvider { font_ctx }),
+         "Submit Query".into(),
+-        make_media_data(viewport, media_type),
++        make_media_data(viewport, layout_viewport, media_type),
+     )
+ }
+ 
+ /// The [`MediaData`] (the media-query-visible state of the [`Device`]) for the given viewport
+ /// and media type.
+-pub(crate) fn make_media_data(viewport: &Viewport, media_type: MediaType) -> MediaData {
+-    let (width, height) = viewport.logical_size();
++pub(crate) fn make_media_data(
++    viewport: &Viewport,
++    layout_viewport: Option<(f32, f32)>,
++    media_type: MediaType,
++) -> MediaData {
++    let (width, height) = layout_viewport.unwrap_or_else(|| viewport.logical_size());
+     let viewport_size = euclid::Size2D::new(width, height);
+     let device_pixel_ratio = euclid::Scale::new(viewport.scale());
+     MediaData {

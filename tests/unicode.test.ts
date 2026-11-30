@@ -83,6 +83,16 @@ test("associates Unicode with painted runs when hidden nodes and flex order chan
   expect(result.unicode).toEqual(["ﬁ fi é é ﬁ"]);
 });
 
+test("keeps Unicode aligned when the painter skips invisible glyph runs", async () => {
+  const result = await inspectUnicode(await renderPdf(`<style>
+    .transparent { color: transparent }
+    .empty { font-size: 0 }
+    .shadow { text-shadow: 1px 1px #aaa }
+  </style><p><span class="transparent">fi</span><span class="shadow">ﬁ</span>
+  <span class="empty">é</span>é</p>`));
+  expect(result.unicode).toEqual(["ﬁ é"]);
+});
+
 test("preserves Unicode independently on each page and in margin templates", async () => {
   const result = await inspectUnicode(await renderPdf('<p>fi</p><p style="break-before:page">ﬁ</p>', {
     margin: "40px",

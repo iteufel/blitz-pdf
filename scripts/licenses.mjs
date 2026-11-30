@@ -17,6 +17,7 @@ for (const pkg of packages) {
       let text;
       try { text = await readFile(join(directory, name), "utf8"); } catch { continue; }
       if (!text.trim()) continue;
+      text = text.replaceAll("\r\n", "\n");
       found = true;
       const key = createHash("sha256").update(text).digest("hex");
       const entry = texts.get(key) ?? { text, packages: new Set() };

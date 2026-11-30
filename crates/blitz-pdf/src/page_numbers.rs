@@ -99,8 +99,8 @@ impl PageNumbers {
             .ranged_builder(&mut self.fonts, &text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(self.options.font_size as f32));
         let mut layout = builder.build(&text);
+        layout.set_alignment(Alignment::Start, Default::default());
         layout.break_all_lines(None);
-        layout.align(Alignment::Start, Default::default());
         let width = f64::from(layout.full_width());
         let height = f64::from(layout.height());
         if width > self.width + 0.001 || height > self.options.font_size * 2.0 {
@@ -128,6 +128,7 @@ impl PageNumbers {
                     font_data: run.font().clone(),
                     font_size: run.font_size(),
                     hint: false,
+                    anti_aliasing: Default::default(),
                     normalized_coords: Vec::new(),
                     embolden: Vec2::ZERO,
                     style: peniko::Fill::NonZero.into(),

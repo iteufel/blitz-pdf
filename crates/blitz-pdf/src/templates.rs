@@ -172,7 +172,7 @@ impl Templates {
                         layout
                             .size
                             .height
-                            .max(layout.scrollable_overflow_rect.bottom),
+                            .max(layout.scrollable_overflow_rect.bottom()),
                     );
                     if height > template.height + crate::pagination::ROUNDING_EPS {
                         return Err(format!(

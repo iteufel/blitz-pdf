@@ -1,7 +1,7 @@
 //! Vertical fragmentation of Blitz's continuous layout. CSS rules come from
 //! computed Stylo values, so external CSS, media queries and the cascade apply.
 use anyrender::{Scene, recording::RenderCommand};
-use blitz_dom::{BaseDocument, Node};
+use blitz_dom::{BaseDocument, CopyStyleGetters, Node};
 use kurbo::Rect;
 use std::sync::Arc;
 use style::computed_values::{direction::T as Direction, position::T as Position};

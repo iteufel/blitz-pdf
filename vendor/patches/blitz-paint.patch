@@ -1,0 +1,363 @@
+diff --git upstream/Cargo.toml patched/Cargo.toml
+index 5455ffa..1c26fb0 100644
+--- upstream/Cargo.toml
++++ patched/Cargo.toml
+@@ -2,12 +2,13 @@
+ name = "blitz-paint"
+ description = "Paint a Blitz Document using anyrender"
+ documentation = "https://docs.rs/blitz-paint"
+-version.workspace = true
+-license.workspace = true
+-repository.workspace = true
+-categories.workspace = true
+-edition.workspace = true
+-rust-version.workspace = true
++version = "0.3.0-beta.6"
++license = "MIT OR Apache-2.0"
++homepage = "https://github.com/dioxuslabs/blitz"
++repository = "https://github.com/dioxuslabs/blitz"
++categories = ["gui"]
++edition = "2024"
++rust-version = "1.91.0"
+ 
+ [features]
+ default = ["svg"]
+@@ -23,25 +24,25 @@ scrollbars = ["blitz-dom/scrollbars"]
+ 
+ [dependencies]
+ # Blitz dependencies
+-anyrender = { workspace = true }
+-anyrender_svg = { workspace = true, optional = true }
+-blitz-traits = { workspace = true }
+-blitz-dom = { workspace = true }
++anyrender = "0.15.0"
++anyrender_svg = { version = "0.16.0", optional = true }
++blitz-traits = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
++blitz-dom = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
+ 
+ # Servo dependencies
+-style = { workspace = true }
++style = { version = "0.24.0", package = "stylo" }
+ 
+ # DioxusLabs dependencies
+-taffy = { workspace = true }
++taffy = { version = "0.16.0", default-features = false, features = ["std", "flexbox", "flexbox_balance", "grid", "block_layout", "content_size", "calc", "detailed_layout_info"] }
+ 
+ # Linebender + WGPU dependencies
+-parley = { workspace = true, features = ["bytemuck"] }
+-skrifa = { workspace = true }
+-color = { workspace = true }
+-peniko = { workspace = true }
+-kurbo = { workspace = true }
++parley = { version = "0.13", default-features = false, features = ["std", "bytemuck"] }
++skrifa = { version = "0.49", default-features = false, features = ["std"] }
++color = "0.3"
++peniko = "0.6.0"
++kurbo = "0.13.1"
+ 
+ # Other dependencies
+-bytemuck = { workspace = true }
+-smallvec = { workspace = true }
+-tracing = { workspace = true, optional = true }
++bytemuck = "1"
++smallvec = "1"
++tracing = { version = "0.1.40", optional = true }
+diff --git upstream/src/lib.rs patched/src/lib.rs
+index 8f0366c..a9e2817 100644
+--- upstream/src/lib.rs
++++ patched/src/lib.rs
+@@ -15,7 +15,7 @@ mod sizing;
+ mod text;
+ mod text_decorations;
+ 
+-use std::collections::HashMap;
++use std::{cell::RefCell, collections::HashMap};
+ 
+ use anyrender::{PaintScene, Scene};
+ use blitz_dom::{BaseDocument, NodeId, util::Color};
+@@ -33,6 +33,19 @@ const SELECTION_COLOR: Color = Color::from_rgb8(180, 213, 255);
+ /// Pre-computed `Scene`s for each CustomWidget, keyed by `(document id, node id)`
+ type CustomWidgetSceneMap = HashMap<(usize, NodeId), Scene>;
+ 
++/// Receives each text layout after its glyphs are painted, in paint order.
++/// `skipped_runs` contains the zero-based ordinals of glyph runs omitted from
++/// the scene, counting only glyph runs and advancing across line boundaries.
++/// Vector exporters can use this to retain the source Unicode cluster mappings.
++pub trait TextObserver {
++    fn observe(
++        &mut self,
++        layout: &parley::Layout<blitz_dom::node::TextBrush>,
++        text: &str,
++        skipped_runs: &[usize],
++    );
++}
++
+ /// Paint a [`blitz_dom::BaseDocument`] by pushing drawing commands into
+ /// an impl [`anyrender::PaintScene`].
+ ///
+@@ -50,6 +63,45 @@ pub fn paint_scene(
+     height: u32,
+     x_offset: u32,
+     y_offset: u32,
++) {
++    paint_scene_impl(scene, doc, scale, width, height, x_offset, y_offset, None);
++}
++
++/// Paint with source text notifications. The observer is also forwarded to
++/// subdocuments. Existing raster backends can continue using [`paint_scene`].
++#[allow(clippy::too_many_arguments)]
++pub fn paint_scene_with_text(
++    scene: &mut impl PaintScene,
++    doc: &mut BaseDocument,
++    scale: f64,
++    width: u32,
++    height: u32,
++    x_offset: u32,
++    y_offset: u32,
++    observer: &RefCell<dyn TextObserver>,
++) {
++    paint_scene_impl(
++        scene,
++        doc,
++        scale,
++        width,
++        height,
++        x_offset,
++        y_offset,
++        Some(observer),
++    );
++}
++
++#[allow(clippy::too_many_arguments)]
++fn paint_scene_impl(
++    scene: &mut impl PaintScene,
++    doc: &mut BaseDocument,
++    scale: f64,
++    width: u32,
++    height: u32,
++    x_offset: u32,
++    y_offset: u32,
++    observer: Option<&RefCell<dyn TextObserver>>,
+ ) {
+     // Run `.paint()` on every custom widget in the document (and all subdocuments) ahead of time.
+     // This helps us avoid borrow-checker issues as we recurse down the tree (`.paint()` require `&mut self`).
+@@ -68,6 +120,7 @@ pub fn paint_scene(
+         x_offset as f64,
+         y_offset as f64,
+         &custom_widget_scenes,
++        observer,
+     );
+     generator.paint_scene(scene);
+ 
+diff --git upstream/src/render.rs patched/src/render.rs
+index c3338a9..0b4bb7d 100644
+--- upstream/src/render.rs
++++ patched/src/render.rs
+@@ -133,6 +133,7 @@ pub struct BlitzDomPainter<'dom, 'a> {
+     pub(crate) layer_manager: LayerManager,
+     /// Reusable scratch allocations shared by all text layouts painted for this document.
+     pub(crate) draw_text_context: RefCell<DrawTextContext>,
++    pub(crate) text_observer: Option<&'a RefCell<dyn crate::TextObserver>>,
+     /// Cached selection ranges for O(1) lookup: node_id -> (start_offset, end_offset)
+     pub(crate) selection_ranges: HashMap<NodeId, (usize, usize)>,
+ 
+@@ -150,6 +151,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+         initial_x: f64,
+         initial_y: f64,
+         custom_widget_scenes: &'a CustomWidgetSceneMap,
++        text_observer: Option<&'a RefCell<dyn crate::TextObserver>>,
+     ) -> Self {
+         let selection_ranges: HashMap<NodeId, (usize, usize)> = dom
+             .get_text_selection_ranges()
+@@ -192,6 +194,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+             scrollbar_drag_target: dom.scrollbar_drag_target(),
+             layer_manager,
+             draw_text_context: RefCell::new(DrawTextContext::default()),
++            text_observer,
+             selection_ranges,
+             custom_widget_scenes,
+         }
+@@ -427,6 +430,7 @@ impl<'dom, 'a> BlitzDomPainter<'dom, 'a> {
+                     },
+                     node.id,
+                     &mut self.draw_text_context.borrow_mut(),
++                    None,
+                 );
+             }
+         }
+@@ -1062,20 +1066,9 @@ impl ElementCx<'_, '_> {
+                 );
+             }
+ 
+-            // Render text
+-            let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+-            crate::text::stroke_text(
+-                scene,
+-                text_layout.layout.lines(),
+-                self.context.dom,
+-                transform,
+-                TextPaintOptions {
+-                    scale: self.scale,
+-                    brush_override: None,
+-                },
+-                self.node.id,
+-                &mut draw_text_context,
+-            );
++            self.draw_source_text(scene, &text_layout.layout, transform, || {
++                std::borrow::Cow::Borrowed(&text_layout.text)
++            });
+         }
+     }
+ 
+@@ -1134,20 +1127,9 @@ impl ElementCx<'_, '_> {
+                 };
+             }
+ 
+-            // Render text
+-            let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+-            crate::text::stroke_text(
+-                scene,
+-                input_data.editor.try_layout().unwrap().lines(),
+-                self.context.dom,
+-                transform,
+-                TextPaintOptions {
+-                    scale: self.scale,
+-                    brush_override: None,
+-                },
+-                self.node.id,
+-                &mut draw_text_context,
+-            );
++            self.draw_source_text(scene, input_data.editor.try_layout().unwrap(), transform, || {
++                std::borrow::Cow::Borrowed(input_data.editor.raw_text())
++            });
+         }
+     }
+ 
+@@ -1194,19 +1176,37 @@ impl ElementCx<'_, '_> {
+             let transform =
+                 self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
+ 
+-            let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+-            crate::text::stroke_text(
+-                scene,
+-                layout.lines(),
+-                self.context.dom,
+-                transform,
+-                TextPaintOptions {
+-                    scale: self.scale,
+-                    brush_override: None,
+-                },
+-                self.node.id,
+-                &mut draw_text_context,
+-            );
++            self.draw_source_text(scene, layout, transform, || match marker {
++                Marker::Char(c) => std::borrow::Cow::Owned(c.to_string()),
++                Marker::String(s) => std::borrow::Cow::Borrowed(s),
++            });
++        }
++    }
++
++    fn draw_source_text<'text>(
++        &self,
++        scene: &mut impl PaintScene,
++        layout: &parley::Layout<blitz_dom::node::TextBrush>,
++        transform: Affine,
++        text: impl FnOnce() -> std::borrow::Cow<'text, str>,
++    ) {
++        let observer = self.context.text_observer;
++        let mut skipped_runs = observer.map(|_| Vec::new());
++        crate::text::stroke_text(
++            scene,
++            layout.lines(),
++            self.context.dom,
++            transform,
++            TextPaintOptions {
++                scale: self.scale,
++                brush_override: None,
++            },
++            self.node.id,
++            &mut self.context.draw_text_context.borrow_mut(),
++            skipped_runs.as_mut(),
++        );
++        if let Some((observer, skipped_runs)) = observer.zip(skipped_runs) {
++            observer.borrow_mut().observe(layout, &text(), &skipped_runs);
+         }
+     }
+ 
+@@ -1486,6 +1486,7 @@ impl ElementCx<'_, '_> {
+                 initial_x,
+                 initial_y,
+                 self.custom_widget_scenes,
++                self.context.text_observer,
+             );
+             painter.paint_scene(scene);
+         }
+diff --git upstream/src/text.rs patched/src/text.rs
+index a3cd74a..e489baf 100644
+--- upstream/src/text.rs
++++ patched/src/text.rs
+@@ -107,6 +107,7 @@ pub(crate) fn stroke_text<'a>(
+     options: TextPaintOptions,
+     inline_root_id: NodeId,
+     context: &mut DrawTextContext,
++    mut skipped_runs: Option<&mut Vec<usize>>,
+ ) {
+     let TextPaintOptions {
+         scale,
+@@ -131,6 +132,7 @@ pub(crate) fn stroke_text<'a>(
+     // ancestor chain on every run, we cache each node's resolved values here and,
+     // for each run, only resolve styles for the nodes newly descended into (popping
+     // as we ascend). `path_scratch` is a reusable buffer for the run's node path.
++    let mut ordinal = 0;
+     for line in lines {
+         // Decorations accumulated for this line, keyed by decorating box, so each box is
+         // painted once (spanning all its runs) using its own font — matching Firefox, which
+@@ -265,7 +267,9 @@ pub(crate) fn stroke_text<'a>(
+         }
+ 
+         // Pass 2: text shadows, beneath all of the line's text and decorations.
+-        if line_has_shadows {
++        // Source-text recording preserves the PDF painter's one text command per
++        // visible run. The browser path can paint additional copies as shadows.
++        if line_has_shadows && skipped_runs.is_none() {
+             draw_line_text_shadows(
+                 scene,
+                 &line,
+@@ -280,7 +284,12 @@ pub(crate) fn stroke_text<'a>(
+ 
+         // Pass 3: the glyphs themselves.
+         for (glyph_run, record) in glyph_runs(&line).zip(run_records.iter()) {
+-            draw_glyph_run(scene, &glyph_run, record.fill_color, transform);
++            if !draw_glyph_run(scene, &glyph_run, record.fill_color, transform) {
++                if let Some(skipped) = skipped_runs.as_deref_mut() {
++                    skipped.push(ordinal);
++                }
++            }
++            ordinal += 1;
+         }
+ 
+         // Pass 4: decorations, on top of the glyphs.
+@@ -325,13 +334,13 @@ pub(crate) fn draw_glyph_run(
+     glyph_run: &GlyphRun<'_, TextBrush>,
+     color: Color,
+     transform: Affine,
+-) {
++) -> bool {
+     let run = glyph_run.run();
+     let font_size = run.font_size();
+     // Zero-size text is invisible, but hinting can give its glyphs ink. Fully
+     // transparent text is skipped too: backends draw color (emoji) glyphs opaque.
+     if font_size <= 0.0 || color.components[3] <= 0.0 {
+-        return;
++        return false;
+     }
+     let glyph_xform = run
+         .synthesis()
+@@ -363,6 +372,7 @@ pub(crate) fn draw_glyph_run(
+         }),
+         AntiAliasing::Enabled,
+     );
++    true
+ }
+ 
+ /// The layout-space box covered by a glyph run: its advance horizontally and the font's

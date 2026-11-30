@@ -54,6 +54,9 @@ impl TextIndex {
         let mut observed = recorder.runs.into_iter();
         let mut index = Self::default();
         for command in &scene.commands {
+            if matches!(command, RenderCommand::PushMaskLayer(_)) {
+                return Err("Masks are not supported by the vector PDF backend".into());
+            }
             if let RenderCommand::GlyphRun(run) = command {
                 let Some((key, source)) = observed.next() else {
                     return Err("Painted glyph run has no Unicode source".into());
@@ -78,7 +81,7 @@ impl TextIndex {
 
     pub fn from_layout(layout: &Layout<TextBrush>, text: &str) -> Result<Self, String> {
         Ok(Self {
-            runs: layout_runs(layout, text)?
+            runs: layout_runs(layout, text, &[])?
                 .into_iter()
                 .map(|(_, source)| source)
                 .collect(),
@@ -93,9 +96,9 @@ struct TextRecorder {
 }
 
 impl blitz_paint::TextObserver for TextRecorder {
-    fn observe(&mut self, layout: &Layout<TextBrush>, text: &str) {
+    fn observe(&mut self, layout: &Layout<TextBrush>, text: &str, skipped_runs: &[usize]) {
         if self.error.is_none() {
-            match layout_runs(layout, text) {
+            match layout_runs(layout, text, skipped_runs) {
                 Ok(runs) => self.runs.extend(runs),
                 Err(error) => self.error = Some(error),
             }
@@ -105,8 +108,14 @@ impl blitz_paint::TextObserver for TextRecorder {
 
 /// Map UTF-8 byte ranges from the exact shaped layout, including complete
 /// ligatures, combining clusters, right-to-left runs, and style-split runs.
-fn layout_runs(layout: &Layout<TextBrush>, text: &str) -> Result<Vec<(Key, TextRun)>, String> {
+fn layout_runs(
+    layout: &Layout<TextBrush>,
+    text: &str,
+    skipped_runs: &[usize],
+) -> Result<Vec<(Key, TextRun)>, String> {
     let mut result = Vec::new();
+    let mut skipped_runs = skipped_runs.iter().copied().peekable();
+    let mut ordinal = 0;
     for line in layout.lines() {
         let mut consumed = HashMap::<(usize, usize), usize>::new();
         for item in line.items() {
@@ -114,6 +123,16 @@ fn layout_runs(layout: &Layout<TextBrush>, text: &str) -> Result<Vec<(Key, TextR
                 continue;
             };
             let run = glyph_run.run();
+            let run_range = run.text_range();
+            let offset = consumed
+                .entry((run_range.start, run_range.end))
+                .or_default();
+            let skipped = skipped_runs.next_if_eq(&ordinal).is_some();
+            ordinal += 1;
+            if skipped {
+                *offset += glyph_run.positioned_glyphs().count();
+                continue;
+            }
             // A ligature may span multiple grapheme clusters. Its first
             // cluster owns the glyphs; continuation clusters extend the
             // source range. Preserve the entire range for every glyph.
@@ -135,10 +154,6 @@ fn layout_runs(layout: &Layout<TextBrush>, text: &str) -> Result<Vec<(Key, TextR
                 .flat_map(|(range, glyphs)| glyphs.into_iter().map(move |g| (g.id, range.clone())))
                 .collect();
             let glyphs: Vec<_> = glyph_run.positioned_glyphs().collect();
-            let run_range = run.text_range();
-            let offset = consumed
-                .entry((run_range.start, run_range.end))
-                .or_default();
             let subset = mapped
                 .get(*offset..*offset + glyphs.len())
                 .ok_or("Could not associate shaped glyphs with their source text")?;

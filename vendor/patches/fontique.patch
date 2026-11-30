@@ -1,0 +1,127 @@
+diff --git upstream/src/collection/mod.rs patched/src/collection/mod.rs
+index 0279875..1743dcc 100644
+--- upstream/src/collection/mod.rs
++++ patched/src/collection/mod.rs
+@@ -196,6 +196,15 @@ impl Collection {
+         self.inner.append_fallbacks(key, families)
+     }
+ 
++    /// Enables fallback to registered fonts after the requested and script families.
++    ///
++    /// Registration order is preserved. The supplied last-resort families are
++    /// tried after all other registered fonts, including fonts registered later.
++    /// System fonts are not enumerated by this policy.
++    pub fn set_registered_fallbacks(&mut self, last_resort: impl Iterator<Item = FamilyId>) {
++        self.inner.set_registered_fallbacks(last_resort);
++    }
++
+     /// Returns an object for selecting fonts from this collection.
+     pub fn query<'a>(&'a mut self, source_cache: &'a mut SourceCache) -> Query<'a> {
+         Query::new(self, source_cache)
+@@ -582,6 +591,43 @@ impl Inner {
+         self.data.clear();
+     }
+ 
++    fn set_registered_fallbacks(&mut self, last_resort: impl Iterator<Item = FamilyId>) {
++        self.sync_shared();
++        let families = Some(last_resort.collect());
++        #[cfg(feature = "std")]
++        if let Some(shared) = &self.shared {
++            shared.data.lock().unwrap().registered_fallbacks = families;
++            shared.bump_version();
++        } else {
++            self.data.registered_fallbacks = families;
++        }
++        #[cfg(not(feature = "std"))]
++        {
++            self.data.registered_fallbacks = families;
++        }
++    }
++
++    fn registered_fallbacks(&mut self) -> Vec<FamilyId> {
++        self.sync_shared();
++        let Some(last_resort) = &self.data.registered_fallbacks else {
++            return Vec::new();
++        };
++        let mut families: Vec<_> = self
++            .data
++            .family_names
++            .ids()
++            .filter(|id| !last_resort.contains(id))
++            .collect();
++        // Family IDs are allocated in registration order; the name map is hashed.
++        families.sort_unstable();
++        for id in last_resort {
++            if !families.contains(id) {
++                families.push(*id);
++            }
++        }
++        families
++    }
++
+     fn sync_shared(&mut self) {
+         #[cfg(feature = "std")]
+         if let Some(shared) = &self.shared {
+@@ -693,6 +739,7 @@ struct CommonData {
+     families: FamilyMap,
+     generic_families: GenericFamilyMap,
+     fallbacks: FallbackMap,
++    registered_fallbacks: Option<Vec<FamilyId>>,
+ }
+ 
+ impl CommonData {
+diff --git upstream/src/collection/query.rs patched/src/collection/query.rs
+index edfcc08..fd474e6 100644
+--- upstream/src/collection/query.rs
++++ patched/src/collection/query.rs
+@@ -20,12 +20,14 @@ use super::{
+ pub(super) struct QueryState {
+     families: Vec<CachedFamily>,
+     fallback_families: Vec<CachedFamily>,
++    registered_families: Vec<CachedFamily>,
+ }
+ 
+ impl QueryState {
+     fn clear(&mut self) {
+         self.families.clear();
+         self.fallback_families.clear();
++        self.registered_families.clear();
+     }
+ }
+ 
+@@ -43,6 +45,13 @@ pub struct Query<'a> {
+ impl<'a> Query<'a> {
+     pub(super) fn new(collection: &'a mut Collection, source_cache: &'a mut SourceCache) -> Self {
+         collection.query_state.clear();
++        collection.query_state.registered_families.extend(
++            collection
++                .inner
++                .registered_fallbacks()
++                .into_iter()
++                .map(CachedFamily::new),
++        );
+         Self {
+             collection: &mut collection.inner,
+             state: &mut collection.query_state,
+@@ -85,7 +94,12 @@ impl<'a> Query<'a> {
+             for family in &mut self.state.families {
+                 family.clear_fonts();
+             }
+-            for family in &mut self.state.fallback_families {
++            for family in self
++                .state
++                .fallback_families
++                .iter_mut()
++                .chain(&mut self.state.registered_families)
++            {
+                 family.clear_fonts();
+             }
+             self.attributes = attributes;
+@@ -125,6 +139,7 @@ impl<'a> Query<'a> {
+             .families
+             .iter_mut()
+             .chain(self.state.fallback_families.iter_mut())
++            .chain(self.state.registered_families.iter_mut())
+         {
+             match &mut family.family {
+                 Entry::Error => continue,

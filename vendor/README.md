@@ -1,19 +1,54 @@
-# Upstream versions
+# Patched Rust dependencies
 
-Checked against upstream on 2026-10-21:
+[`sources.json`](sources.json) pins the upstream archives and supplemental
+licenses by SHA-256. [`patches/`](patches/) holds a Git patch for each crate.
+The sync tool verifies downloads, applies the patches, and writes the generated
+sources to `vendor/src/`. The WASM build runs sync automatically. For direct
+Cargo commands, run `npm run vendor:sync` first. The npm package includes the
+patched sources and licenses.
 
-- Blitz DOM and paint: `0.3.0-beta.4`, revision
-  `f8723f495c7c6bfb611a923a21ed5c8e0fe95d55` from `DioxusLabs/blitz` main.
-  All sibling Blitz crates use the same revision and its Taffy pin
-  `4e59968eda29ceeb0bbaeb3993c8cd38baa3d0a6`.
-- Stylo `0.22.0`, Krilla `0.8.2`, and Fontique `0.12.0` are the latest
+## Edit or roll a patch
+
+1. For a dependency roll, update `sources.json` with the new upstream pin and
+   archive checksum. Update the matching Cargo dependency requirements and Blitz
+   sibling pins as needed. When changing Blitz, update its revision in the engine
+   version string and third-party notices.
+2. From the repo root, stage the crate into a new directory and edit it. For a
+   roll where the existing patch does not apply, stage with `--pristine` and
+   port the changes from the old patch onto that copy.
+
+   ```sh
+   python3 scripts/vendor.py stage stylo /tmp/blitz-stylo
+   # Edit /tmp/blitz-stylo and review the original patch if needed.
+   python3 scripts/vendor.py record stylo /tmp/blitz-stylo
+   npm run vendor:sync
+   ```
+
+3. Review the new diff in `patches/`. For a roll, refresh `Cargo.lock` and run
+   `cargo fetch --locked` followed by `node scripts/licenses.mjs`. Rebuild WASM
+   and run the relevant tests below.
+
+`python3 scripts/vendor.py check` detects stale or edited generated sources.
+Sync preserves local edits in `vendor/src/` and reports them. Record them first
+if needed, then use `python3 scripts/vendor.py sync --replace` to regenerate
+from the saved patches.
+
+## Upstream versions
+
+Checked against upstream on 2026-11-30:
+
+- Blitz DOM and paint: `0.3.0-beta.6`, revision
+  `c3b584e2f976271684da45fe20cebcae58ae0da3` from `DioxusLabs/blitz` main.
+  All sibling Blitz crates use the same revision and its crates.io Taffy
+  dependency (`0.16.0`).
+- Stylo `0.24.0`, Krilla `0.8.2`, and Fontique `0.13.0` are the latest
   published crates.io releases. Their sources were compared with the release
   archives to confirm that only the patches and packaging files below differ.
 
 # Stylo paged-media patch
 
-`stylo/` contains the crates.io `stylo` 0.22.0 source (original crate checksum
-`7a255e46af2478628c48daab3774090caabd7812b1dd3ca98801c2b9c53491ed`),
+`src/stylo/` contains the crates.io `stylo` 0.24.0 source (original crate checksum
+`bcaf37ee278f57db8274561000dd859cb94d82871fbfde34bbf3045914855376`),
 with the following changes:
 
 - `properties/longhands.toml`: enable `break-before`, `break-after`, and
@@ -34,7 +69,7 @@ suite and `tests/reports.test.ts`, especially cascade, page geometry and legacy 
 
 # Krilla document metadata patch
 
-`krilla/` contains the crates.io `krilla` 0.8.2 source (original crate checksum
+`src/krilla/` contains the crates.io `krilla` 0.8.2 source (original crate checksum
 `27da593198b20eeba65caeb73c2bbeec3e53ab08fa549898312ce81c4fce5e33`). Its
 MIT/Apache-2.0 licenses are retained alongside the ICC profile license.
 
@@ -57,8 +92,8 @@ Node/browser checks, and `npm run test:pdfa` against the rebuilt WASM.
 
 # Blitz print layout patch
 
-`blitz-dom/` contains `packages/blitz-dom` from Blitz revision
-`f8723f495c7c6bfb611a923a21ed5c8e0fe95d55`, with its MIT/Apache-2.0 licenses.
+`src/blitz-dom/` contains `packages/blitz-dom` from Blitz revision
+`c3b584e2f976271684da45fe20cebcae58ae0da3`, with its MIT/Apache-2.0 licenses.
 Its standalone manifest expands the upstream workspace dependencies and pins
 the sibling Blitz crates to the same revision.
 
@@ -69,7 +104,7 @@ the sibling Blitz crates to the same revision.
   by PDF/A export, without leaving layout gaps. CSS whitespace and printable
   Unicode retain their existing handling; source HTML and assets are unchanged.
   `tests/unicode.test.ts` covers the body, margin templates, and worker API.
-- `config.rs`, `document.rs`, `stylo_device.rs`, `iframe.rs`, `resolve.rs`, and
+- `config.rs`, `document.rs`, `stylo/device.rs`, `iframe.rs`, `resolve.rs`, and
   `layout/writing_mode.rs`: provide an optional fractional CSS viewport and
   optional layout rounding. Defaults preserve the upstream window behavior.
   The PDF body and margin templates disable rounding and supply the exact
@@ -99,17 +134,18 @@ table columns, anonymous cells, and inheritance after CSS page-size changes.
 
 # Blitz Unicode paint notifications
 
-`blitz-paint/` contains `packages/blitz-paint` from Blitz revision
-`f8723f495c7c6bfb611a923a21ed5c8e0fe95d55`, with its MIT/Apache-2.0 licenses.
+`src/blitz-paint/` contains `packages/blitz-paint` from Blitz revision
+`c3b584e2f976271684da45fe20cebcae58ae0da3`, with its MIT/Apache-2.0 licenses.
 Its standalone manifest expands the upstream workspace dependencies and pins
 sibling crates to the same revision.
 
 - `src/lib.rs`: add the opt-in `TextObserver` and `paint_scene_with_text` API.
   The original `paint_scene` entry point keeps its existing behavior.
-- `src/render.rs`: notify the observer immediately before painting inline text,
-  input/textarea text, and outside list markers; forward it to subdocuments.
-  The notifications supply the exact Parley layout and source string in paint
-  order, including visibility and stacking order decisions.
+- `src/render.rs` and `src/text.rs`: report the Parley layout, source string,
+  and skipped glyph runs for inline text, input/textarea text, and outside list
+  markers in paint order. Forward the observer to subdocuments. When observing
+  glyph runs for PDF, omit text shadows to preserve a single text command per
+  visible run.
 
 The PDF renderer associates the observed runs with individual scene commands
 and checks that their glyphs match. It retains this immutable association when
@@ -123,8 +159,8 @@ pagination, and template suites, and `npm run test:pdfa` on the rebuilt WASM.
 
 # Fontique registered-font fallback patch
 
-`fontique/` contains crates.io Fontique 0.12.0 (checksum
-`bbf1df16263783918b7da396077521f92b729ef7c429444dfcf03581f1448b77`),
+`src/fontique/` contains crates.io Fontique 0.13.0 (checksum
+`eb17c03da08e75b2a84346a7548f34c038fa24d9d5cb12b1ed18c1ea8dbe86d8`),
 with its MIT/Apache-2.0 licenses. Changes are limited to
 `src/collection/mod.rs` and `src/collection/query.rs`:
 
