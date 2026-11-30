@@ -3,6 +3,7 @@
 
 #![allow(clippy::collapsible_if)]
 
+mod blend;
 mod color;
 mod debug_overlay;
 mod filters;
@@ -12,6 +13,7 @@ mod layers;
 mod render;
 mod sizing;
 mod text;
+mod text_decorations;
 
 use std::{cell::RefCell, collections::HashMap};
 
@@ -31,11 +33,17 @@ const SELECTION_COLOR: Color = Color::from_rgb8(180, 213, 255);
 /// Pre-computed `Scene`s for each CustomWidget, keyed by `(document id, node id)`
 type CustomWidgetSceneMap = HashMap<(usize, NodeId), Scene>;
 
-/// Receives each text layout immediately before its glyphs are painted, in paint
-/// order. Vector exporters can retain Unicode and cluster mappings without
-/// attempting to identify source text from glyph shapes or DOM traversal order.
+/// Receives each text layout after its glyphs are painted, in paint order.
+/// `skipped_runs` contains the zero-based ordinals of glyph runs omitted from
+/// the scene, counting only glyph runs and advancing across line boundaries.
+/// Vector exporters can use this to retain the source Unicode cluster mappings.
 pub trait TextObserver {
-    fn observe(&mut self, layout: &parley::Layout<blitz_dom::node::TextBrush>, text: &str);
+    fn observe(
+        &mut self,
+        layout: &parley::Layout<blitz_dom::node::TextBrush>,
+        text: &str,
+        skipped_runs: &[usize],
+    );
 }
 
 /// Paint a [`blitz_dom::BaseDocument`] by pushing drawing commands into

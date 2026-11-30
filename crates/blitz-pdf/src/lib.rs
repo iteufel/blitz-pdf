@@ -312,7 +312,7 @@ fn prepare(document: &mut HtmlDocument, o: &Options) -> Result<PreparedDocument,
         layout
             .size
             .height
-            .max(layout.scrollable_overflow_rect.bottom),
+            .max(layout.scrollable_overflow_rect.bottom()),
     );
     if !total_height.is_finite() {
         return Err("Document layout has a non-finite height".into());
@@ -323,7 +323,7 @@ fn prepare(document: &mut HtmlDocument, o: &Options) -> Result<PreparedDocument,
         unrounded
             .size
             .height
-            .max(unrounded.scrollable_overflow_rect.bottom),
+            .max(unrounded.scrollable_overflow_rect.bottom()),
     );
     let rounding = (total_height - logical_height).clamp(0.0, pagination::ROUNDING_EPS) + 0.001;
     let pages = (((total_height - rounding) / content_height).ceil().max(1.0)) as u32;
@@ -350,5 +350,5 @@ fn prepare(document: &mut HtmlDocument, o: &Options) -> Result<PreparedDocument,
 
 #[wasm_bindgen]
 pub fn engine_version() -> String {
-    format!("blitz-pdf/{} blitz/f8723f4", env!("CARGO_PKG_VERSION"))
+    format!("blitz-pdf/{} blitz/c3b584e", env!("CARGO_PKG_VERSION"))
 }

@@ -2,7 +2,7 @@
 name = "blitz-paint"
 description = "Paint a Blitz Document using anyrender"
 documentation = "https://docs.rs/blitz-paint"
-version = "0.3.0-beta.4"
+version = "0.3.0-beta.6"
 license = "MIT OR Apache-2.0"
 homepage = "https://github.com/dioxuslabs/blitz"
 repository = "https://github.com/dioxuslabs/blitz"
@@ -13,7 +13,7 @@ rust-version = "1.91.0"
 [features]
 default = ["svg"]
 tracing = ["dep:tracing"]
-svg = ["dep:anyrender_svg", "dep:usvg", "blitz-dom/svg"]
+svg = ["dep:anyrender_svg", "blitz-dom/svg"]
 custom-widget = ["blitz-dom/custom-widget"]
 font-embolden = []
 apple-font-embolden = []
@@ -24,27 +24,25 @@ scrollbars = ["blitz-dom/scrollbars"]
 
 [dependencies]
 # Blitz dependencies
-anyrender = { version = "0.14.0" }
-anyrender_svg = { version = "0.15.0", optional = true }
-blitz-traits = { version = "=0.3.0-beta.4", default-features = false, git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55" }
-blitz-dom = { version = "=0.3.0-beta.4", default-features = false, git = "https://github.com/DioxusLabs/blitz", rev = "f8723f495c7c6bfb611a923a21ed5c8e0fe95d55" }
+anyrender = "0.15.0"
+anyrender_svg = { version = "0.16.0", optional = true }
+blitz-traits = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
+blitz-dom = { version = "=0.3.0-beta.6", git = "https://github.com/DioxusLabs/blitz", rev = "c3b584e2f976271684da45fe20cebcae58ae0da3", default-features = false }
 
 # Servo dependencies
-style = { version = "0.22.0", package = "stylo" }
-euclid = { version = "0.22" }
+style = { version = "0.24.0", package = "stylo" }
 
 # DioxusLabs dependencies
-taffy = { git = "https://github.com/DioxusLabs/taffy", rev = "4e59968eda29ceeb0bbaeb3993c8cd38baa3d0a6", default-features = false, features = ["std", "flexbox", "flexbox_balance", "grid", "block_layout", "content_size", "calc", "detailed_layout_info"] }
+taffy = { version = "0.16.0", default-features = false, features = ["std", "flexbox", "flexbox_balance", "grid", "block_layout", "content_size", "calc", "detailed_layout_info"] }
 
 # Linebender + WGPU dependencies
-parley = { version = "0.12", default-features = false, features = ["std", "bytemuck"] }
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
-color = { version = "0.3" }
-peniko = { version = "0.6.0" }
-kurbo = { version = "0.13.1" }
-usvg = { version = "0.48.1", optional = true }
+parley = { version = "0.13", default-features = false, features = ["std", "bytemuck"] }
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
+color = "0.3"
+peniko = "0.6.0"
+kurbo = "0.13.1"
 
 # Other dependencies
-bytemuck = { version = "1" }
-smallvec = { version = "1" }
+bytemuck = "1"
+smallvec = "1"
 tracing = { version = "0.1.40", optional = true }

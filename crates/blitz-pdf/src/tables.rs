@@ -1,6 +1,6 @@
 //! Repeating row groups are measured from the actual laid-out table cells.
 //! Row/group DOM nodes need not own boxes in Blitz's flattened table grid.
-use blitz_dom::Node;
+use blitz_dom::{CopyStyleGetters, Node};
 use kurbo::Rect;
 use style::values::specified::box_::{Display, DisplayInside};
 
