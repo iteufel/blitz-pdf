@@ -60,6 +60,7 @@
     "vendor"
   ],
   "scripts": {
+    "vendor:sync": "python3 scripts/vendor.py sync",
     "build": "npm run build:wasm && npm run build:js",
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:js": "tsc -p tsconfig.json",
@@ -71,7 +72,7 @@
     "test:pdfa": "node scripts/validate-pdfa.mjs",
     "setup:verapdf": "node scripts/install-verapdf.mjs",
     "bench": "bun benchmarks/render.ts",
-    "prepack": "node scripts/check-package.mjs",
+    "prepack": "python3 scripts/vendor.py check && node scripts/check-package.mjs",
     "example:node": "node examples/node.mjs",
     "example:bun": "bun examples/bun.ts",
     "example:pagination": "node examples/pagination.mjs",

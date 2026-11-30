@@ -11,3 +11,4 @@ benchmark-results.json
 __pycache__/
 *.pyc
 
+/vendor/src/

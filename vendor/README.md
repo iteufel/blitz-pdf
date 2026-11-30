@@ -1,4 +1,39 @@
-# Upstream versions
+# Patched Rust dependencies
+
+[`sources.json`](sources.json) pins the upstream archives and supplemental
+licenses by SHA-256. [`patches/`](patches/) holds a Git patch for each crate.
+The sync tool verifies downloads, applies the patches, and writes the generated
+sources to `vendor/src/`. The WASM build runs sync automatically. For direct
+Cargo commands, run `npm run vendor:sync` first. The npm package includes the
+patched sources and licenses.
+
+## Edit or roll a patch
+
+1. For a dependency roll, update `sources.json` with the new upstream pin and
+   archive checksum. Update the matching Cargo dependency requirements and Blitz
+   sibling pins as needed. When changing Blitz, update its revision in the engine
+   version string and third-party notices.
+2. From the repo root, stage the crate into a new directory and edit it. For a
+   roll where the existing patch does not apply, stage with `--pristine` and
+   port the changes from the old patch onto that copy.
+
+   ```sh
+   python3 scripts/vendor.py stage stylo /tmp/blitz-stylo
+   # Edit /tmp/blitz-stylo and review the original patch if needed.
+   python3 scripts/vendor.py record stylo /tmp/blitz-stylo
+   npm run vendor:sync
+   ```
+
+3. Review the new diff in `patches/`. For a roll, refresh `Cargo.lock` and run
+   `cargo fetch --locked` followed by `node scripts/licenses.mjs`. Rebuild WASM
+   and run the relevant tests below.
+
+`python3 scripts/vendor.py check` detects stale or edited generated sources.
+Sync preserves local edits in `vendor/src/` and reports them. Record them first
+if needed, then use `python3 scripts/vendor.py sync --replace` to regenerate
+from the saved patches.
+
+## Upstream versions
 
 Checked against upstream on 2026-11-30:
 
@@ -12,7 +47,7 @@ Checked against upstream on 2026-11-30:
 
 # Stylo paged-media patch
 
-`stylo/` contains the crates.io `stylo` 0.24.0 source (original crate checksum
+`src/stylo/` contains the crates.io `stylo` 0.24.0 source (original crate checksum
 `bcaf37ee278f57db8274561000dd859cb94d82871fbfde34bbf3045914855376`),
 with the following changes:
 
@@ -34,7 +69,7 @@ suite and `tests/reports.test.ts`, especially cascade, page geometry and legacy 
 
 # Krilla document metadata patch
 
-`krilla/` contains the crates.io `krilla` 0.8.2 source (original crate checksum
+`src/krilla/` contains the crates.io `krilla` 0.8.2 source (original crate checksum
 `27da593198b20eeba65caeb73c2bbeec3e53ab08fa549898312ce81c4fce5e33`). Its
 MIT/Apache-2.0 licenses are retained alongside the ICC profile license.
 
@@ -57,7 +92,7 @@ Node/browser checks, and `npm run test:pdfa` against the rebuilt WASM.
 
 # Blitz print layout patch
 
-`blitz-dom/` contains `packages/blitz-dom` from Blitz revision
+`src/blitz-dom/` contains `packages/blitz-dom` from Blitz revision
 `c3b584e2f976271684da45fe20cebcae58ae0da3`, with its MIT/Apache-2.0 licenses.
 Its standalone manifest expands the upstream workspace dependencies and pins
 the sibling Blitz crates to the same revision.
@@ -99,7 +134,7 @@ table columns, anonymous cells, and inheritance after CSS page-size changes.
 
 # Blitz Unicode paint notifications
 
-`blitz-paint/` contains `packages/blitz-paint` from Blitz revision
+`src/blitz-paint/` contains `packages/blitz-paint` from Blitz revision
 `c3b584e2f976271684da45fe20cebcae58ae0da3`, with its MIT/Apache-2.0 licenses.
 Its standalone manifest expands the upstream workspace dependencies and pins
 sibling crates to the same revision.
@@ -124,7 +159,7 @@ pagination, and template suites, and `npm run test:pdfa` on the rebuilt WASM.
 
 # Fontique registered-font fallback patch
 
-`fontique/` contains crates.io Fontique 0.13.0 (checksum
+`src/fontique/` contains crates.io Fontique 0.13.0 (checksum
 `eb17c03da08e75b2a84346a7548f34c038fa24d9d5cb12b1ed18c1ea8dbe86d8`),
 with its MIT/Apache-2.0 licenses. Changes are limited to
 `src/collection/mod.rs` and `src/collection/query.rs`:

@@ -680,7 +680,7 @@ transition rule. [§ 14 UStG](https://www.gesetze-im-internet.de/ustg_1980/__14.
 
 ## Development
 
-Install Node.js 22.13+ for development tooling, Bun, and rustup. The repository
+Install Node.js 22.13+, Bun, Python 3.9+, Git, and rustup for development. The repository
 pins Rust 1.99.0 and its WASM target in `rust-toolchain.toml`.
 The Unicode integration tests also require Poppler's `pdftotext` (`brew install
 poppler` on macOS or `apt-get install poppler-utils` on Debian/Ubuntu).
@@ -701,11 +701,11 @@ commits are locked. `npm pack` verifies artifacts and renders a PDF before makin
 the tarball; it does not publish. Install locally using
 `npm install ./blitz-pdf-<version>.tgz`.
 
-The pinned Stylo source in `vendor/stylo` enables paged-media properties in the
-Servo build. `vendor/krilla` adds custom XMP schema support and independent
-modification dates. `vendor/blitz-paint` exposes source layouts in paint order
-so Unicode mappings retain each run's identity. `vendor/README.md` records the
-patches; the sources and licenses are included in the npm archive.
+The WASM build syncs pinned dependencies and applies local patches into
+`vendor/src/`. Run `npm run vendor:sync` before invoking Cargo directly on a
+fresh checkout or after changing pins or patches. The npm archive contains the
+patched sources and their licenses. See [vendor/README.md](vendor/README.md)
+for the dependency update workflow.
 
 `bun test` exercises the compiled module through its public package export. Tests
 extract Unicode with PDF.js and Poppler and inspect embedded fonts, vector paths, absence

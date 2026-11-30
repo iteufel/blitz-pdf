@@ -1,0 +1,229 @@
+diff --git patched/.cargo-ok patched/.cargo-ok
+new file mode 100644
+index 0000000..5f8b795
+--- /dev/null
++++ patched/.cargo-ok
+@@ -0,0 +1 @@
++{"v":1}
+\ No newline at end of file
+diff --git upstream/src/chunk_container.rs patched/src/chunk_container.rs
+index 0530dd2..96e0e97 100644
+--- upstream/src/chunk_container.rs
++++ patched/src/chunk_container.rs
+@@ -156,7 +156,21 @@ impl ChunkContainer {
+             );
+         }
+ 
+-        let instance_id = stable_hash_base64(pdf.as_bytes());
++        let extensions = self
++            .metadata
++            .as_ref()
++            .map_or(&[][..], |m| m.xmp_extensions.as_slice());
++        let language = self.metadata.as_ref().and_then(|m| m.language.as_deref());
++        let identity = self
++            .metadata
++            .as_ref()
++            .and_then(|m| m.document_id.as_deref());
++        let instance_id = if extensions.is_empty() && language.is_none() && identity.is_none() {
++            stable_hash_base64(pdf.as_bytes())
++        } else {
++            // These fields are not present in the Info dictionary hashed above.
++            stable_hash_base64(&(pdf.as_bytes(), extensions, language, identity))
++        };
+ 
+         let document_id = if let Some(metadata) = &self.metadata {
+             if let Some(document_id) = &metadata.document_id {
+@@ -181,7 +195,7 @@ impl ChunkContainer {
+ 
+         let settings = sc.serialize_settings();
+         let validators = settings.validators();
+-        validators.write_xmp(&mut xmp);
++        validators.write_xmp(&mut xmp, extensions);
+ 
+         xmp.num_pages(sc.page_infos().len() as u32);
+         xmp.format("application/pdf");
+diff --git upstream/src/configure/validate.rs patched/src/configure/validate.rs
+index e92da05..e72ff52 100644
+--- upstream/src/configure/validate.rs
++++ patched/src/configure/validate.rs
+@@ -286,8 +286,12 @@ impl Validators {
+         self.a.map(Archival::output_intent)
+     }
+ 
+-    pub(crate) fn write_xmp(self, xmp: &mut XmpWriter) {
+-        if self.requires_xmp_metadata_extension_schema() {
++    pub(crate) fn write_xmp<'a>(
++        self,
++        xmp: &mut XmpWriter<'a>,
++        extensions: &'a [crate::metadata::XmpExtension],
++    ) {
++        if self.requires_xmp_metadata_extension_schema() || !extensions.is_empty() {
+             let mut extension_schemas = xmp.extension_schemas();
+             if let Some(a) = self.a {
+                 a.write_xmp_extension_schema_description(&mut extension_schemas);
+@@ -295,6 +299,9 @@ impl Validators {
+             if let Some(ua) = self.ua {
+                 ua.write_xmp_extension_schema_description(&mut extension_schemas);
+             }
++            for extension in extensions {
++                extension.serialize_schema(&mut extension_schemas);
++            }
+         }
+ 
+         if let Some(a) = self.a {
+diff --git upstream/src/interchange/metadata.rs patched/src/interchange/metadata.rs
+index 18dde72..dd05c6c 100644
+--- upstream/src/interchange/metadata.rs
++++ patched/src/interchange/metadata.rs
+@@ -7,7 +7,8 @@
+ //! [`Document::set_metadata`]: crate::document::Document::set_metadata
+ use pdf_writer::{Finish, Pdf, Ref, TextStr};
+ use std::cell::LazyCell;
+-use xmp_writer::{LangId, Timezone, XmpWriter};
++use xmp_writer::pdfa::PdfAExtSchemasWriter;
++use xmp_writer::{CustomNamespace, LangId, Namespace, Timezone, XmpWriter};
+ 
+ use crate::configure::{Configuration, PdfVersion, ValidationError};
+ use crate::serialize::SerializeContext;
+@@ -24,6 +25,8 @@ pub struct Metadata {
+     pub(crate) document_id: Option<String>,
+     pub(crate) language: Option<String>,
+     pub(crate) creation_date: Option<DateTime>,
++    pub(crate) modification_date: Option<DateTime>,
++    pub(crate) xmp_extensions: Vec<XmpExtension>,
+     pub(crate) text_direction: Option<TextDirection>,
+     pub(crate) page_layout: Option<PageLayout>,
+ }
+@@ -101,6 +104,20 @@ impl Metadata {
+         self
+     }
+ 
++    /// The last modification date. Defaults to the creation date.
++    pub fn modification_date(mut self, modification_date: DateTime) -> Self {
++        self.modification_date = Some(modification_date);
++        self
++    }
++
++    /// Add text properties with their PDF/A extension schema description.
++    /// The caller must supply valid, unique XML names and namespace URIs which
++    /// do not collide with built-in metadata. Values are XML-escaped.
++    pub fn xmp_extension(mut self, extension: XmpExtension) -> Self {
++        self.xmp_extensions.push(extension);
++        self
++    }
++
+     /// A document ID.
+     ///
+     /// This attribute will be used as an identifier for identifying
+@@ -129,12 +146,13 @@ impl Metadata {
+             || self.authors.is_some()
+             || self.creator.is_some()
+             || self.creation_date.is_some()
++            || self.modification_date.is_some()
+             || self.description.is_some()
+     }
+ 
+-    pub(crate) fn serialize_xmp_metadata(
+-        &self,
+-        xmp: &mut XmpWriter,
++    pub(crate) fn serialize_xmp_metadata<'a>(
++        &'a self,
++        xmp: &mut XmpWriter<'a>,
+         sc: &mut SerializeContext,
+         instance_id: &str,
+     ) {
+@@ -195,8 +213,17 @@ impl Metadata {
+             xmp.language([LangId(lang)]);
+         }
+ 
+-        if let Some(date) = self.creation_date.map(xmp_date) {
++        for extension in &self.xmp_extensions {
++            for property in &extension.properties {
++                xmp.element(&property.name, extension.namespace())
++                    .value(property.value.as_str());
++            }
++        }
++
++        if let Some(date) = self.modification_date.or(self.creation_date).map(xmp_date) {
+             xmp.modify_date(date);
++        }
++        if let Some(date) = self.creation_date.map(xmp_date) {
+             xmp.create_date(date);
+ 
+             if sc
+@@ -288,14 +315,74 @@ impl Metadata {
+                 }
+             }
+ 
+-            if let Some(date_time) = self.creation_date {
++            if let Some(date_time) = self.modification_date.or(self.creation_date) {
+                 document_info.modified_date(pdf_date(date_time));
++            }
++            if let Some(date_time) = self.creation_date {
+                 document_info.creation_date(pdf_date(date_time));
+             }
+         }
+     }
+ }
+ 
++/// A custom XMP schema containing text properties.
++#[derive(Clone, Debug, Hash)]
++pub struct XmpExtension {
++    /// Human-readable schema name.
++    pub name: String,
++    /// Unique XML namespace prefix.
++    pub prefix: String,
++    /// XML namespace URI.
++    pub namespace_uri: String,
++    /// Text properties and their schema descriptions.
++    pub properties: Vec<XmpProperty>,
++}
++
++/// A text property in an XMP extension schema.
++#[derive(Clone, Debug, Hash)]
++pub struct XmpProperty {
++    /// XML local name.
++    pub name: String,
++    /// Property value.
++    pub value: String,
++    /// Human-readable property description.
++    pub description: String,
++    /// Whether the property is derived from the document's contents.
++    pub internal: bool,
++}
++
++impl XmpExtension {
++    fn namespace(&self) -> Namespace<'_> {
++        Namespace::Custom(Box::new(CustomNamespace::new(
++            &self.name,
++            &self.prefix,
++            &self.namespace_uri,
++        )))
++    }
++
++    pub(crate) fn serialize_schema<'a>(&'a self, schemas: &mut PdfAExtSchemasWriter<'_, 'a>) {
++        let mut schema = schemas.add_schema();
++        schema
++            .element("schema", Namespace::PdfASchema)
++            .value(self.name.as_str());
++        schema
++            .element("namespaceURI", Namespace::PdfASchema)
++            .value(self.namespace_uri.as_str());
++        schema
++            .element("prefix", Namespace::PdfASchema)
++            .value(self.prefix.as_str());
++        let mut properties = schema.properties();
++        for property in &self.properties {
++            properties
++                .add_property()
++                .name(&property.name)
++                .value_type("Text")
++                .category(property.internal)
++                .description(&property.description);
++        }
++    }
++}
++
+ /// A datetime. Invalid values will be clamped.
+ #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
+ pub struct DateTime {

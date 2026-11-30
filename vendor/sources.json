@@ -1,0 +1,58 @@
+{
+  "archives": {
+    "blitz": {
+      "url": "https://codeload.github.com/DioxusLabs/blitz/tar.gz/c3b584e2f976271684da45fe20cebcae58ae0da3",
+      "sha256": "cb7fa7a5bdf70fa66148f2ec613822644c0c23077528c0d9a02a6d353b7fa329"
+    },
+    "fontique": {
+      "url": "https://static.crates.io/crates/fontique/fontique-0.13.0.crate",
+      "sha256": "eb17c03da08e75b2a84346a7548f34c038fa24d9d5cb12b1ed18c1ea8dbe86d8"
+    },
+    "krilla": {
+      "url": "https://static.crates.io/crates/krilla/krilla-0.8.2.crate",
+      "sha256": "27da593198b20eeba65caeb73c2bbeec3e53ab08fa549898312ce81c4fce5e33"
+    },
+    "stylo": {
+      "url": "https://static.crates.io/crates/stylo/stylo-0.24.0.crate",
+      "sha256": "bcaf37ee278f57db8274561000dd859cb94d82871fbfde34bbf3045914855376"
+    }
+  },
+  "crates": {
+    "blitz-dom": {
+      "archive": "blitz",
+      "subdir": "packages/blitz-dom",
+      "copy": ["LICENSE-APACHE", "LICENSE-MIT"]
+    },
+    "blitz-paint": {
+      "archive": "blitz",
+      "subdir": "packages/blitz-paint",
+      "copy": ["LICENSE-APACHE", "LICENSE-MIT"]
+    },
+    "fontique": {
+      "archive": "fontique",
+      "omit": [".cargo_vcs_info.json", "Cargo.lock"]
+    },
+    "krilla": {
+      "archive": "krilla",
+      "licenses": {
+        "LICENSE_APACHE": {
+          "url": "https://raw.githubusercontent.com/LaurenzV/krilla/3ffdf0588cf98050aad6edba51ca70162e1fb5b5/LICENSE_APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "LICENSE_MIT": {
+          "url": "https://raw.githubusercontent.com/LaurenzV/krilla/3ffdf0588cf98050aad6edba51ca70162e1fb5b5/LICENSE_MIT",
+          "sha256": "9d1eb142840c7acfd5511b4dd298cece3f0053f5809228906445cd8a3365592f"
+        }
+      }
+    },
+    "stylo": {
+      "archive": "stylo",
+      "licenses": {
+        "LICENSE": {
+          "url": "https://www.mozilla.org/MPL/2.0/index.txt",
+          "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+        }
+      }
+    }
+  }
+}
