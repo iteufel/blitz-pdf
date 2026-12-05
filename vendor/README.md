@@ -44,6 +44,7 @@ Checked against upstream on 2026-11-30:
 - Stylo `0.24.0`, Krilla `0.8.2`, and Fontique `0.13.0` are the latest
   published crates.io releases. Their sources were compared with the release
   archives to confirm that only the patches and packaging files below differ.
+- Parley is pinned to crates.io `0.13.0`.
 
 # Stylo paged-media patch
 
@@ -104,6 +105,8 @@ the sibling Blitz crates to the same revision.
   by PDF/A export, without leaving layout gaps. CSS whitespace and printable
   Unicode retain their existing handling; source HTML and assets are unchanged.
   `tests/unicode.test.ts` covers the body, margin templates, and worker API.
+- `stylo_to_parley.rs` and the inline and form layout builders pass the
+  computed, inherited CSS `tab-size` to Parley.
 - `config.rs`, `document.rs`, `stylo/device.rs`, `iframe.rs`, `resolve.rs`, and
   `layout/writing_mode.rs`: provide an optional fractional CSS viewport and
   optional layout rounding. Defaults preserve the upstream window behavior.
@@ -131,6 +134,14 @@ against rebuilt WASM. Layout tests check physical margins, fractional viewport
 widths, header/footer geometry, table line spacing, descendant alignment, empty
 paragraphs, explicit empty-box dimensions, exact page-boundary fits, constrained
 table columns, anonymous cells, and inheritance after CSS page-size changes.
+
+# Parley tab stops
+
+`src/parley/` contains the crates.io `parley` 0.13.0 source and its MIT/Apache-2.0
+licenses. The patch measures preserved tabs from the line's start during
+intrinsic sizing and line breaking. The PDF renderer uses the resulting glyph
+positions and omits the tab glyph from PDF text. The regression in
+`tests/unicode.test.ts` checks positions and extraction through both render APIs.
 
 # Blitz Unicode paint notifications
 

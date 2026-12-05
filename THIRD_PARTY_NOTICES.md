@@ -26,6 +26,8 @@ its source and MIT/Apache-2.0 licenses are in `vendor/src/blitz-paint`.
 
 Fontique 0.13.0 is patched for opt-in registered-font fallback; its complete
 source and MIT/Apache-2.0 licenses are included in `vendor/src/fontique`.
+Parley 0.13.0 is patched for preserved CSS tab stops; its source and
+MIT/Apache-2.0 licenses are included in `vendor/src/parley`.
 `vendor/README.md` lists these patches. Other dependencies are used without
 source modifications.
 

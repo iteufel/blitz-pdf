@@ -124,7 +124,7 @@ impl PageNumbers {
                     continue;
                 };
                 let run = glyph_run.run();
-                let command = GlyphRunCommand {
+                let mut command = GlyphRunCommand {
                     font_data: run.font().clone(),
                     font_size: run.font_size(),
                     hint: false,
@@ -145,6 +145,8 @@ impl PageNumbers {
                         })
                         .collect(),
                 };
+                let mut source = index.get(text_ordinal)?.clone();
+                source.omit_tabs(&mut command);
                 if let Some(bounds) = text_bounds(&command)
                     && (bounds.x0 < self.left * 0.75 - 0.01
                         || bounds.x1 > (self.left + self.width) * 0.75 + 0.01
@@ -153,7 +155,7 @@ impl PageNumbers {
                 {
                     return Err("pageNumbers glyphs extend beyond the footer".into());
                 }
-                draw_text(surface, cache, index.get(text_ordinal)?, &command)?;
+                draw_text(surface, cache, &source, &command)?;
                 text_ordinal += 1;
             }
         }

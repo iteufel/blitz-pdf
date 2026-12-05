@@ -1,0 +1,671 @@
+diff --git upstream/Cargo.toml patched/Cargo.toml
+index a644af9..b889206 100644
+--- upstream/Cargo.toml
++++ patched/Cargo.toml
+@@ -52,12 +52,14 @@ libm = [
+     "parley_engine/libm",
+     "peniko/libm",
+     "dep:core_maths",
++    "skrifa/libm",
+ ]
+ std = [
+     "fontique/std",
+     "parley_engine/std",
+     "peniko/std",
+     "parlance/std",
++    "skrifa/std",
+ ]
+ system = [
+     "std",
+@@ -96,6 +98,10 @@ default-features = false
+ version = "0.13.0"
+ default-features = false
+ 
++[dependencies.skrifa]
++version = "0.49"
++default-features = false
++
+ [dependencies.smallvec]
+ version = "1.16.2"
+ 
+diff --git upstream/src/layout/data.rs patched/src/layout/data.rs
+index aa4d800..e28d239 100644
+--- upstream/src/layout/data.rs
++++ patched/src/layout/data.rs
+@@ -2,7 +2,7 @@
+ // SPDX-License-Identifier: Apache-2.0 OR MIT
+ 
+ use crate::inline_box::LayoutInlineBox;
+-use crate::layout::spacing::{Justification, Spacing};
++use crate::layout::spacing::{Justification, Spacing, TabGaps, TabMetrics};
+ use crate::layout::style_metrics::{BoxMetrics, StyleMetrics, inline_box_placement};
+ use crate::layout::whitespace::whitespace_hangs;
+ use crate::layout::{ContentWidths, LineMetrics, Style};
+@@ -32,6 +32,7 @@ pub(crate) struct RunData {
+     ///
+     /// [css-spacing-cursive]: https://www.w3.org/TR/css-text-4/#cursive-tracking
+     pub(crate) spacing: Spacing,
++    pub(crate) tab_metrics: Option<TabMetrics>,
+     /// The box metrics this run adds to the line box, if this run has uniform box metrics.
+     ///
+     /// If the metrics change within the run, this is `None`. The run's boxes should then be
+@@ -221,6 +222,7 @@ pub(crate) struct LayoutData<B: Brush> {
+     pub(crate) lines: Vec<LineData>,
+     /// Items within each line
+     pub(crate) line_items: Vec<LineItemData>,
++    pub(crate) tab_gaps: TabGaps,
+     /// Position of each aligned subtree rooted at a `vertical-align: top | bottom` style on each line.
+     /// The root aligned subtree of each line doesn't have an entry as its offset is trivially zero.
+     ///
+@@ -258,6 +260,7 @@ impl<B: Brush> Default for LayoutData<B> {
+             items: Vec::new(),
+             lines: Vec::new(),
+             line_items: Vec::new(),
++            tab_gaps: TabGaps::default(),
+             aligned_subtree_offsets: Vec::new(),
+             alignment_setting: super::Alignment::default(),
+             alignment_options: super::AlignmentOptions::default(),
+@@ -289,6 +292,7 @@ impl<B: Brush> LayoutData<B> {
+         self.items.clear();
+         self.lines.clear();
+         self.line_items.clear();
++        self.tab_gaps.clear();
+         self.aligned_subtree_offsets.clear();
+         self.alignment_setting = super::Alignment::default();
+         self.alignment_options = super::AlignmentOptions::default();
+@@ -334,6 +338,7 @@ impl<B: Brush> LayoutData<B> {
+         run_style: &ResolvedStyle<B>,
+         spacing: Spacing,
+         char_styles: &[u16],
++        has_tabs: bool,
+     ) {
+         let shaped_run = &self.shaped_text.runs()[shaped_run_idx];
+         debug_assert!(
+@@ -394,6 +399,11 @@ impl<B: Brush> LayoutData<B> {
+             synthesis: font.synthesis,
+             line_height,
+             spacing,
++            tab_metrics: has_tabs.then(|| TabMetrics::new(
++                &font.font,
++                shaped_run.font_size,
++                &self.shaped_text.normalized_coords()[shaped_run.normalized_coords_range.clone()],
++            )),
+             run_box,
+             has_mixed_style_atoms,
+         };
+@@ -444,6 +454,7 @@ struct ContentWidthsMeasurer {
+     /// `running_min_width` when the hanging whitespace started before the last break
+     /// opportunity, in which case the line consists entirely of hanging whitespace.
+     running_hanging_whitespace: f32,
++    max_hanging_whitespace: f32,
+ 
+     /// Whether that running whitespace hangs conditionally before a forced break (following CSS
+     /// Text 4 § 4.3.2, that's the case for `WhiteSpaceCollapse::Preserve`). Conditionally hanging
+@@ -468,6 +479,7 @@ impl ContentWidthsMeasurer {
+             running_min_width: first_line_indent,
+             running_max_width: first_line_indent,
+             running_hanging_whitespace: 0.,
++            max_hanging_whitespace: 0.,
+             hangs_conditionally: false,
+             text_wrap_mode: TextWrapMode::Wrap,
+             soft_indent: indent_options.indent_following_soft_wrap_break(indent_amount),
+@@ -505,10 +517,11 @@ impl ContentWidthsMeasurer {
+             .min_width
+             .max(self.running_min_width - self.running_hanging_whitespace);
+         if !self.hangs_conditionally {
+-            self.running_max_width -= self.running_hanging_whitespace;
++            self.running_max_width -= self.max_hanging_whitespace;
+         }
+         self.max_width = self.max_width.max(self.running_max_width);
+         self.running_hanging_whitespace = 0.0;
++        self.max_hanging_whitespace = 0.0;
+         self.line_has_content = false;
+         self.running_min_width = self.hard_indent;
+         self.running_max_width = self.hard_indent;
+@@ -520,7 +533,8 @@ impl ContentWidthsMeasurer {
+             match item.kind {
+                 LayoutItemKind::TextRun => {
+                     let slice = layout_data.shaped_text.run_slice(item.index as u32);
+-                    let run_spacing = layout_data.runs[item.index].spacing;
++                    let run = &layout_data.runs[item.index];
++                    let run_spacing = run.spacing;
+                     // Trailing whitespace can only hang if it ends up at the line's end edge after
+                     // bidi reordering. We don't currently apply UAX #9 L1 (resetting trailing
+                     // whitespace to paragraph level), so only logically-last items that match the
+@@ -532,7 +546,7 @@ impl ContentWidthsMeasurer {
+                         self.measure_text_run::<B, false>(
+                             &layout_data.styles,
+                             slice,
+-                            run_spacing,
++                            run,
+                             can_hang,
+                             is_rtl,
+                         );
+@@ -540,7 +554,7 @@ impl ContentWidthsMeasurer {
+                         self.measure_text_run::<B, true>(
+                             &layout_data.styles,
+                             slice,
+-                            run_spacing,
++                            run,
+                             can_hang,
+                             is_rtl,
+                         );
+@@ -585,7 +599,7 @@ impl ContentWidthsMeasurer {
+         &mut self,
+         styles: &[Style<B>],
+         slice: ShapedSlice<'_>,
+-        spacing: Spacing,
++        run: &RunData,
+         can_hang: bool,
+         is_rtl: bool,
+     ) {
+@@ -619,7 +633,7 @@ impl ContentWidthsMeasurer {
+                     continue;
+                 }
+                 if SPACED {
+-                    gap = spacing
++                    gap = run.spacing
+                         .gaps(whitespace, cluster.is_default_ignorable())
+                         .after;
+                 }
+@@ -642,8 +656,15 @@ impl ContentWidthsMeasurer {
+                     advance += gap;
+                 }
+             }
+-            self.running_min_width += advance;
+-            self.running_max_width += advance;
++            let (min_advance, max_advance) = match run.tab_metrics {
++                Some(tab) if whitespace == Whitespace::Tab => (
++                    tab.advance(style.tab_size, run.spacing, self.running_min_width),
++                    tab.advance(style.tab_size, run.spacing, self.running_max_width),
++                ),
++                _ => (advance, advance),
++            };
++            self.running_min_width += min_advance;
++            self.running_max_width += max_advance;
+ 
+             // A cluster hangs if all of its characters hang. Its first character is checked via the
+             // cached flags so the common case never touches `characters`.
+@@ -660,11 +681,13 @@ impl ContentWidthsMeasurer {
+                             )
+                         }));
+             if hangs {
+-                self.running_hanging_whitespace += advance;
++                self.running_hanging_whitespace += min_advance;
++                self.max_hanging_whitespace += max_advance;
+                 self.hangs_conditionally =
+                     style.white_space_collapse == WhiteSpaceCollapse::Preserve;
+             } else {
+                 self.running_hanging_whitespace = 0.0;
++                self.max_hanging_whitespace = 0.0;
+             }
+         }
+         self.line_has_content = empty_at != clusters.len();
+diff --git upstream/src/layout/line.rs patched/src/layout/line.rs
+index 6867030..7fbb304 100644
+--- upstream/src/layout/line.rs
++++ patched/src/layout/line.rs
+@@ -363,7 +363,7 @@ impl<'a, B: Brush> GlyphRun<'a, B> {
+ #[derive(Clone)]
+ struct AtomIter<'a> {
+     atoms: Atoms<'a>,
+-    spacing: EffectiveSpacing,
++    spacing: EffectiveSpacing<'a>,
+     is_rtl: bool,
+     /// The next atom in visual order, if it has been peeked but not yet consumed.
+     peeked: Option<Atom<'a>>,
+diff --git upstream/src/layout/line_break.rs patched/src/layout/line_break.rs
+index 97c9f97..6a179cc 100644
+--- upstream/src/layout/line_break.rs
++++ patched/src/layout/line_break.rs
+@@ -12,7 +12,7 @@ use parlance::BidiLevel;
+ 
+ use crate::inline_box::{LayoutInlineBox, inline_object_box_index};
+ use crate::layout::data::{AlignedSubtreeOffset, run_box_metrics};
+-use crate::layout::spacing::{EffectiveSpacing, Justification, is_word_separator};
++use crate::layout::spacing::{EffectiveSpacing, Justification, TabGaps, is_word_separator};
+ use crate::layout::style_metrics::{BoxMetrics, StyleMetrics, inline_box_placement};
+ use crate::layout::whitespace::atom_hanging_advance;
+ use crate::layout::{
+@@ -33,6 +33,7 @@ use smallvec::SmallVec;
+ struct LineLayout {
+     lines: Vec<LineData>,
+     line_items: Vec<LineItemData>,
++    tab_gaps: TabGaps,
+     aligned_subtree_offsets: Vec<AlignedSubtreeOffset>,
+ }
+ 
+@@ -40,6 +41,7 @@ impl LineLayout {
+     fn swap<B: Brush>(&mut self, layout: &mut LayoutData<B>) {
+         core::mem::swap(&mut self.lines, &mut layout.lines);
+         core::mem::swap(&mut self.line_items, &mut layout.line_items);
++        core::mem::swap(&mut self.tab_gaps, &mut layout.tab_gaps);
+         core::mem::swap(
+             &mut self.aligned_subtree_offsets,
+             &mut layout.aligned_subtree_offsets,
+@@ -925,6 +927,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
+         lines.swap(&mut layout.data);
+         lines.lines.clear();
+         lines.line_items.clear();
++        lines.tab_gaps.clear();
+         lines.aligned_subtree_offsets.clear();
+         let mut this = Self {
+             layout,
+@@ -1217,7 +1220,13 @@ impl<'a, B: Brush> BreakLines<'a, B> {
+ 
+                         // Breaking an atom requires reshaping, which we don't do here, so it is
+                         // consumed as a whole (this includes all clusters of a ligature).
+-                        let advance = spacing.atom_advance(&atom);
++                        if let Some(tab) = run.data.tab_metrics.filter(|_| whitespace == Whitespace::Tab) {
++                            let offset = self.state.line_x + line_indent + self.state.line.x;
++                            let advance = tab.advance(style.tab_size, run.data.spacing, offset);
++                            self.lines.tab_gaps.insert(atom.shaped_clusters_range().start, advance - atom.advance());
++                        }
++                        let atom_spacing = spacing.with_tabs(&self.lines.tab_gaps);
++                        let advance = atom_spacing.atom_advance(&atom);
+ 
+                         // Compute the x position of the content being currently processed
+                         let next_x = self.state.line.x + advance;
+@@ -1250,7 +1259,7 @@ impl<'a, B: Brush> BreakLines<'a, B> {
+                                 slice,
+                                 &atom,
+                                 &self.layout.data.styles,
+-                                spacing,
++                                atom_spacing,
+                                 item.bidi_level.is_rtl(),
+                             );
+                             if all_hang || next_x - hanging <= max_advance {
+@@ -1375,7 +1384,13 @@ impl<'a, B: Brush> BreakLines<'a, B> {
+                         let whitespace = first_cluster.whitespace();
+                         let is_newline = whitespace == Whitespace::Newline;
+                         let is_separator = is_word_separator(whitespace);
+-                        let advance = spacing.atom_advance(&atom);
++                        if let Some(tab) = run.data.tab_metrics.filter(|_| whitespace == Whitespace::Tab) {
++                            let style = &self.layout.data.styles[first_cluster.style_index as usize];
++                            let offset = self.state.line_x + line_indent + self.state.line.x;
++                            let advance = tab.advance(style.tab_size, run.data.spacing, offset);
++                            self.lines.tab_gaps.insert(atom.shaped_clusters_range().start, advance - atom.advance());
++                        }
++                        let advance = spacing.with_tabs(&self.lines.tab_gaps).atom_advance(&atom);
+ 
+                         // Compute the x position.
+                         // Newlines don't contribute to line width (matching break_next behavior).
+@@ -1785,6 +1800,7 @@ fn commit_line<B: Brush>(
+     let (hanging_advance, justification_end_cluster, hanging_opportunities) = hanging_whitespace(
+         layout,
+         &lines.line_items[start_item_idx..end_item_idx],
++        &lines.tab_gaps,
+         overflow,
+     );
+     // The word separators counted as the line was built include the line's hanging whitespace, and
+@@ -1858,6 +1874,7 @@ fn commit_line<B: Brush>(
+ fn hanging_whitespace<B: Brush>(
+     layout: &Layout<B>,
+     line_items: &[LineItemData],
++    tab_gaps: &TabGaps,
+     overflow: f32,
+ ) -> (f32, u32, u32) {
+     let mut hanging_whitespace_advance = 0.;
+@@ -1892,7 +1909,7 @@ fn hanging_whitespace<B: Brush>(
+                 let effective_spacing = EffectiveSpacing::new(
+                     layout.data.runs[line_item.index].spacing,
+                     Justification::NONE,
+-                );
++                ).with_tabs(tab_gaps);
+                 let slice = layout
+                     .data
+                     .shaped_text
+diff --git upstream/src/layout/mod.rs patched/src/layout/mod.rs
+index a4760ab..fd3751a 100644
+--- upstream/src/layout/mod.rs
++++ patched/src/layout/mod.rs
+@@ -67,6 +67,7 @@ pub struct Style<B: Brush> {
+     pub(crate) text_wrap_mode: TextWrapMode,
+     /// Per-cluster whitespace collapsing and hanging behavior.
+     pub(crate) white_space_collapse: WhiteSpaceCollapse,
++    pub(crate) tab_size: crate::TabSize,
+     /// The locale of the text, if any.
+     ///
+     /// This is useful for consumers exposing the text to assistive technologies,
+diff --git upstream/src/layout/run.rs patched/src/layout/run.rs
+index bd6e258..35c4286 100644
+--- upstream/src/layout/run.rs
++++ patched/src/layout/run.rs
+@@ -126,13 +126,18 @@ impl<'a, B: Brush> Run<'a, B> {
+     }
+ 
+     #[inline]
+-    pub(crate) fn line_spacing(&self) -> EffectiveSpacing {
++    pub(crate) fn line_spacing(&self) -> EffectiveSpacing<'a> {
+         let justification = if self.line_data.is_some() {
+             self.layout.data.lines[self.line_index as usize].justification
+         } else {
+             Justification::NONE
+         };
+-        EffectiveSpacing::new(self.data.spacing, justification)
++        let spacing = EffectiveSpacing::new(self.data.spacing, justification);
++        if self.line_data.is_some() && self.data.tab_metrics.is_some() {
++            spacing.with_tabs(&self.layout.data.tab_gaps)
++        } else {
++            spacing
++        }
+     }
+ 
+     /// Returns the advance for the run.
+@@ -268,7 +273,7 @@ pub(crate) struct Glyphs<'a> {
+     slice: ShapedSlice<'a>,
+     is_rtl: bool,
+     /// The spacing to apply, if any. Without spacing, atoms are not tracked.
+-    spacing: Option<EffectiveSpacing>,
++    spacing: Option<EffectiveSpacing<'a>>,
+     /// The shaped clusters not yet visited: all of `slice`'s clusters without spacing, otherwise
+     /// those of the current atom. Visited in logical order for LTR text and in reverse for RTL.
+     shaped_clusters: Range<u32>,
+@@ -284,7 +289,7 @@ pub(crate) struct Glyphs<'a> {
+ }
+ 
+ impl<'a> Glyphs<'a> {
+-    fn new(slice: ShapedSlice<'a>, is_rtl: bool, spacing: EffectiveSpacing) -> Self {
++    fn new(slice: ShapedSlice<'a>, is_rtl: bool, spacing: EffectiveSpacing<'a>) -> Self {
+         let clusters = slice.shaped_clusters_range();
+         Self {
+             slice,
+diff --git upstream/src/layout/spacing.rs patched/src/layout/spacing.rs
+index 1cf3f2b..5cc132f 100644
+--- upstream/src/layout/spacing.rs
++++ patched/src/layout/spacing.rs
+@@ -3,7 +3,61 @@
+ 
+ //! Additional advance applied on top of shaped advance.
+ 
++#[cfg(feature = "libm")]
++#[allow(unused_imports)]
++use core_maths::CoreFloat;
++use alloc::vec::Vec;
++use hashbrown::HashMap;
+ use parley_engine::{Atom, Grapheme, ShapedSlice, shape::Whitespace};
++use skrifa::{FontRef, MetadataProvider, instance::{LocationRef, NormalizedCoord, Size}};
++
++use crate::{FontData, TabSize};
++
++/// Font advances used by CSS tab stops, measured in layout units.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct TabMetrics {
++    space: f32,
++    zero: f32,
++}
++
++impl TabMetrics {
++    pub(crate) fn new(data: &FontData, size: f32, coords: &[parlance::NormalizedCoord]) -> Self {
++        let fallback = Self { space: size / 4., zero: size / 2. };
++        let Ok(font) = FontRef::from_index(data.data.as_ref(), data.index) else {
++            return fallback;
++        };
++        let charmap = font.charmap();
++        let coords: Vec<_> = coords
++            .iter()
++            .map(|coord| NormalizedCoord::from_bits(coord.to_bits()))
++            .collect();
++        let metrics = font.glyph_metrics(Size::new(size), LocationRef::new(&coords));
++        let advance = |c| charmap.map(c).and_then(|id| metrics.advance_width(id));
++        Self {
++            space: advance(' ').unwrap_or(fallback.space),
++            zero: advance('0').unwrap_or(fallback.zero),
++        }
++    }
++
++    pub(crate) fn advance(self, size: TabSize, spacing: Spacing, offset: f32) -> f32 {
++        let interval = match size {
++            TabSize::Spaces(count) => count * (self.space + spacing.word + spacing.letter),
++            TabSize::Length(length) => length,
++        };
++        if !interval.is_finite() || interval <= 0. {
++            return 0.;
++        }
++        let next = interval - offset.rem_euclid(interval);
++        if next < self.zero * 0.5 {
++            next + interval
++        } else {
++            next
++        }
++    }
++}
++
++/// Adjustments indexed by the first shaped cluster of each laid-out tab atom.
++pub(crate) type TabGaps = HashMap<u32, f32>;
+ 
+ /// Whether the whitespace is a word separator.
+ ///
+@@ -164,12 +218,13 @@ impl Default for Justification {
+ 
+ /// Additional spacing to apply, including justification (if any).
+ #[derive(Copy, Clone, Debug)]
+-pub(crate) struct EffectiveSpacing {
++pub(crate) struct EffectiveSpacing<'a> {
++    tabs: Option<&'a TabGaps>,
+     spacing: Spacing,
+     justification: Justification,
+ }
+ 
+-impl EffectiveSpacing {
++impl<'a> EffectiveSpacing<'a> {
+     /// The combined [`Spacing`] and [`Justification`] effective for a run.
+     ///
+     /// To measure text for purposes like line breaking, pass [`Justification::NONE`].
+@@ -178,12 +233,20 @@ impl EffectiveSpacing {
+         Self {
+             spacing,
+             justification,
++            tabs: None,
+         }
+     }
+ 
+     #[inline(always)]
+     pub(crate) const fn is_zero(self) -> bool {
+-        self.spacing.is_zero() && self.justification.amount_per_opportunity == 0.
++        self.spacing.is_zero()
++            && self.justification.amount_per_opportunity == 0.
++            && self.tabs.is_none()
++    }
++
++    pub(crate) fn with_tabs(mut self, tabs: &'a TabGaps) -> Self {
++        self.tabs = (!tabs.is_empty()).then_some(tabs);
++        self
+     }
+ 
+     /// The gaps around `atom`.
+@@ -191,6 +254,11 @@ impl EffectiveSpacing {
+     pub(crate) fn gaps(self, atom: &Atom<'_>) -> Gaps {
+         let first_cluster = atom.shaped_clusters()[0];
+         let whitespace = first_cluster.whitespace();
++        if whitespace == Whitespace::Tab
++            && let Some(delta) = self.tabs.and_then(|tabs| tabs.get(&atom.shaped_clusters_range().start))
++        {
++            return Gaps { before: 0., after: *delta };
++        }
+         let mut gaps = self
+             .spacing
+             .gaps(whitespace, first_cluster.is_default_ignorable());
+diff --git upstream/src/layout/whitespace.rs patched/src/layout/whitespace.rs
+index 2b2ae69..93144cd 100644
+--- upstream/src/layout/whitespace.rs
++++ patched/src/layout/whitespace.rs
+@@ -84,7 +84,7 @@ pub(crate) fn atom_hanging_advance<B: Brush>(
+     slice: ShapedSlice<'_>,
+     atom: &Atom<'_>,
+     styles: &[Style<B>],
+-    spacing: EffectiveSpacing,
++    spacing: EffectiveSpacing<'_>,
+     is_rtl: bool,
+ ) -> (f32, bool) {
+     let gaps = spacing.gaps(atom);
+diff --git upstream/src/resolve/mod.rs patched/src/resolve/mod.rs
+index 49c4a68..448f03d 100644
+--- upstream/src/resolve/mod.rs
++++ patched/src/resolve/mod.rs
+@@ -17,7 +17,7 @@ use super::style::{
+ use crate::font::FontContext;
+ use crate::style::TextStyle;
+ use crate::util::nearly_eq;
+-use crate::{CollapsedSpace, TextWrapMode, WhiteSpaceCollapse, WordBreak};
++use crate::{CollapsedSpace, TabSize, TextWrapMode, WhiteSpaceCollapse, WordBreak};
+ use crate::{LineBreak, LineHeight, OverflowWrap, VerticalAlign, layout};
+ use core::borrow::Borrow;
+ use core::ops::Range;
+@@ -169,6 +169,7 @@ impl ResolveContext {
+             StyleProperty::OverflowWrap(value) => OverflowWrap(*value),
+             StyleProperty::TextWrapMode(value) => TextWrapMode(*value),
+             StyleProperty::WhiteSpaceCollapse(value) => WhiteSpaceCollapse(*value),
++            StyleProperty::TabSize(value) => TabSize(value.scale(scale)),
+             StyleProperty::CollapsedSpace(value) => CollapsedSpace(*value),
+         }
+     }
+@@ -211,6 +212,7 @@ impl ResolveContext {
+             overflow_wrap: raw_style.overflow_wrap,
+             text_wrap_mode: raw_style.text_wrap_mode,
+             white_space_collapse: raw_style.white_space_collapse,
++            tab_size: raw_style.tab_size.scale(scale),
+             collapsed_space: raw_style.collapsed_space,
+         }
+     }
+@@ -402,6 +404,7 @@ pub(crate) enum ResolvedProperty<B: Brush> {
+     TextWrapMode(TextWrapMode),
+     /// Whitespace collapsing and hanging behavior.
+     WhiteSpaceCollapse(WhiteSpaceCollapse),
++    TabSize(TabSize),
+     /// The character that collapsible whitespace collapses to.
+     CollapsedSpace(CollapsedSpace),
+ }
+@@ -452,6 +455,7 @@ pub(crate) struct ResolvedStyle<B: Brush> {
+     pub(crate) text_wrap_mode: TextWrapMode,
+     /// Whitespace collapsing and hanging behavior.
+     pub(crate) white_space_collapse: WhiteSpaceCollapse,
++    pub(crate) tab_size: TabSize,
+     /// The character that collapsible whitespace collapses to.
+     pub(crate) collapsed_space: CollapsedSpace,
+ }
+@@ -487,6 +491,7 @@ impl<B: Brush> ResolvedStyle<B> {
+             OverflowWrap(value) => self.overflow_wrap = value,
+             TextWrapMode(value) => self.text_wrap_mode = value,
+             WhiteSpaceCollapse(value) => self.white_space_collapse = value,
++            TabSize(value) => self.tab_size = value,
+             CollapsedSpace(value) => self.collapsed_space = value,
+         }
+     }
+@@ -520,6 +525,7 @@ impl<B: Brush> ResolvedStyle<B> {
+             OverflowWrap(value) => self.overflow_wrap == *value,
+             TextWrapMode(value) => self.text_wrap_mode == *value,
+             WhiteSpaceCollapse(value) => self.white_space_collapse == *value,
++            TabSize(value) => self.tab_size == *value,
+             CollapsedSpace(value) => self.collapsed_space == *value,
+         }
+     }
+@@ -535,6 +541,7 @@ impl<B: Brush> ResolvedStyle<B> {
+             overflow_wrap: self.overflow_wrap,
+             text_wrap_mode: self.text_wrap_mode,
+             white_space_collapse: self.white_space_collapse,
++            tab_size: self.tab_size,
+             locale: self.locale,
+         }
+     }
+diff --git upstream/src/shape/mod.rs patched/src/shape/mod.rs
+index 78f6423..734e8ce 100644
+--- upstream/src/shape/mod.rs
++++ patched/src/shape/mod.rs
+@@ -200,6 +200,7 @@ pub(crate) fn shape_text<'a, B: Brush>(
+     for shaped_run_idx in 0..layout.data.shaped_text.runs().len() {
+         let shaped_run = &layout.data.shaped_text.runs()[shaped_run_idx];
+         let run_text_byte_start = shaped_run.range.byte_range.start;
++        let has_tabs = text[shaped_run.range.byte_range.clone()].contains('\t');
+         let run_style_index = char_style_indices[shaped_run.range.char_range.start];
+         let run_style = &styles[usize::from(run_style_index)];
+ 
+@@ -232,6 +233,7 @@ pub(crate) fn shape_text<'a, B: Brush>(
+             run_style,
+             Spacing::new(run_style.word_spacing, run_style.letter_spacing),
+             char_style_indices,
++            has_tabs,
+         );
+     }
+ 
+@@ -404,7 +406,8 @@ impl<'a, 'b, B: Brush> parley_engine::FontSelector for FontSelector<'a, 'b, B> {
+ 
+             let coverage = cluster.calculate_coverage(|ch| {
+                 charmap
+-                    .map(ch)
++                    // Select a font for measuring the tab's space advance.
++                    .map(if ch == '\t' { ' ' } else { ch })
+                     .map(|g| {
+                         // Any non-zero value indicates the existence of a glyph.
+                         g != 0
+diff --git upstream/src/style/mod.rs patched/src/style/mod.rs
+index c43d973..80bec64 100644
+--- upstream/src/style/mod.rs
++++ patched/src/style/mod.rs
+@@ -300,6 +300,8 @@ pub enum StyleProperty<'a, B: Brush> {
+     TextWrapMode(TextWrapMode),
+     /// Whitespace collapsing and hanging behavior.
+     WhiteSpaceCollapse(WhiteSpaceCollapse),
++    /// Interval between preserved tab stops.
++    TabSize(TabSize),
+     /// The character that collapsible whitespace collapses to.
+     CollapsedSpace(CollapsedSpace),
+ }
+@@ -359,6 +361,8 @@ pub struct TextStyle<'family, 'settings, B: Brush> {
+     pub text_wrap_mode: TextWrapMode,
+     /// Whitespace collapsing and hanging behavior.
+     pub white_space_collapse: WhiteSpaceCollapse,
++    /// Interval between preserved tab stops.
++    pub tab_size: TabSize,
+     /// The character that collapsible whitespace collapses to.
+     pub collapsed_space: CollapsedSpace,
+ }
+@@ -392,11 +396,36 @@ impl<B: Brush> Default for TextStyle<'static, 'static, B> {
+             overflow_wrap: OverflowWrap::default(),
+             text_wrap_mode: TextWrapMode::default(),
+             white_space_collapse: WhiteSpaceCollapse::default(),
++            tab_size: TabSize::default(),
+             collapsed_space: CollapsedSpace::default(),
+         }
+     }
+ }
+ 
++/// The interval between tab stops for preserved tab characters.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum TabSize {
++    /// A multiple of the space advance, including letter and word spacing.
++    Spaces(f32),
++    /// An absolute distance in layout units before scaling.
++    Length(f32),
++}
++
++impl Default for TabSize {
++    fn default() -> Self {
++        Self::Spaces(8.)
++    }
++}
++
++impl TabSize {
++    pub(crate) fn scale(self, scale: f32) -> Self {
++        match self {
++            Self::Spaces(_) => self,
++            Self::Length(length) => Self::Length(length * scale),
++        }
++    }
++}
++
+ impl<'a, B: Brush> From<FontFamily<'a>> for StyleProperty<'a, B> {
+     fn from(value: FontFamily<'a>) -> Self {
+         StyleProperty::FontFamily(value)
+diff --git upstream/src/tests/test_builders.rs patched/src/tests/test_builders.rs
+index d8c0249..e1be632 100644
+--- upstream/src/tests/test_builders.rs
++++ patched/src/tests/test_builders.rs
+@@ -236,6 +236,7 @@ fn create_root_style() -> TextStyle<'static, 'static, ColorBrush> {
+         overflow_wrap: OverflowWrap::Anywhere,
+         text_wrap_mode: TextWrapMode::Wrap,
+         white_space_collapse: WhiteSpaceCollapse::PreserveBreaks,
++        tab_size: crate::TabSize::default(),
+         // Only affects the `TreeBuilder`, which collapses white space.
+         collapsed_space: crate::CollapsedSpace::Space,
+     }
