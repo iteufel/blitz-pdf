@@ -65,6 +65,46 @@ test("renders control-only content and keeps subsequent renders usable", async (
   expect((await inspectUnicode(await renderPdf("<p>Still usable</p>"))).unicode).toEqual(["Still usable"]);
 });
 
+test("preserves tab stops and exports the surrounding text through both render paths", async () => {
+  const rows = (tab4: string, tab8: string, tab0: string) => `<style>
+    div { white-space: pre-wrap; font: 16px monospace }
+    .short { tab-size: 4 }
+    .none { tab-size: 0 }
+  </style>
+  <div class="short">A<span>${tab4}</span>B</div>
+  <div>AB${tab8}C</div>
+  <div class="none">C${tab0}D</div>`;
+  const reference = await inspectUnicode(await renderPdf(rows("   ", "      ", "")));
+  const expectedItems = reference.pages[0].items.filter(item => item.str.trim());
+  for (const render of [renderPdf, renderPdfInWorker]) {
+    const result = await inspectUnicode(await render(rows("\t", "&#9;", "\t")));
+    expect(result.unicode).toEqual(["A B AB C CD"]);
+    expect(result.pages).toHaveLength(1);
+    const items = result.pages[0].items.filter(item => item.str.trim());
+    expect(items.map(item => item.str)).toEqual(expectedItems.map(item => item.str));
+    for (const [i, item] of items.entries()) {
+      expect(item.transform[4]).toBeCloseTo(expectedItems[i].transform[4], 2);
+      expect(item.transform[5]).toBeCloseTo(expectedItems[i].transform[5], 2);
+    }
+  }
+});
+
+test("uses length-based tab stops when wrapping preserved whitespace", async () => {
+  const html = `<style>
+    div { white-space: pre-wrap; font: 16px monospace; width: 48px }
+  </style>
+  <div style="tab-size: 32px">A&#9;B</div>
+  <div style="tab-size: 44px">C&#9;D</div>`;
+  const { pages } = await inspectUnicode(await renderPdf(html));
+  const items = pages[0].items.filter(item => item.str.trim());
+  const [a, b, c, d] = items;
+  expect(items.map(item => item.str)).toEqual(["A", "B", "C", "D"]);
+  expect(b.transform[4] - a.transform[4]).toBeCloseTo(32 * 0.75, 2);
+  expect(b.transform[5]).toBeCloseTo(a.transform[5], 2);
+  expect(d.transform[4]).toBeCloseTo(c.transform[4], 2);
+  expect(d.transform[5]).toBeLessThan(c.transform[5]);
+});
+
 test("preserves distinct Unicode sequences that shape to identical glyphs", async () => {
   const result = await inspectUnicode(await renderPdf(equivalentShapes.map(text => `<p>${text}</p>`).join("")));
   expect(result.unicode).toEqual([equivalentShapes.join(" ")]);

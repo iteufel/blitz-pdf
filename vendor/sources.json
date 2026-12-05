@@ -12,6 +12,10 @@
       "url": "https://static.crates.io/crates/krilla/krilla-0.8.2.crate",
       "sha256": "27da593198b20eeba65caeb73c2bbeec3e53ab08fa549898312ce81c4fce5e33"
     },
+    "parley": {
+      "url": "https://static.crates.io/crates/parley/parley-0.13.0.crate",
+      "sha256": "f00d9e3b12cd601fbd38535b7a8dbc1f761bcc842c4be4803f7ac2d89bb78e01"
+    },
     "stylo": {
       "url": "https://static.crates.io/crates/stylo/stylo-0.24.0.crate",
       "sha256": "bcaf37ee278f57db8274561000dd859cb94d82871fbfde34bbf3045914855376"
@@ -44,6 +48,9 @@
           "sha256": "9d1eb142840c7acfd5511b4dd298cece3f0053f5809228906445cd8a3365592f"
         }
       }
+    },
+    "parley": {
+      "archive": "parley"
     },
     "stylo": {
       "archive": "stylo",

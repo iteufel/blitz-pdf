@@ -12,6 +12,21 @@ pub struct TextRun {
     pub ranges: Vec<Range<usize>>,
 }
 
+impl TextRun {
+    pub fn omit_tabs(&mut self, run: &mut GlyphRunCommand) {
+        if !self.text.contains('\t') {
+            return;
+        }
+
+        // The layout already applied the tab advances to the glyph positions.
+        // Tab glyphs have no ink and may be .notdef, which PDF/A rejects.
+        let is_tab = |range: &Range<usize>| self.text[range.clone()] == *"\t";
+        let mut ranges = self.ranges.iter();
+        run.glyphs.retain(|_| !is_tab(ranges.next().unwrap()));
+        self.ranges.retain(|range| !is_tab(range));
+    }
+}
+
 #[derive(PartialEq, Eq)]
 struct Key {
     font: u64,
@@ -53,17 +68,18 @@ impl TextIndex {
         }
         let mut observed = recorder.runs.into_iter();
         let mut index = Self::default();
-        for command in &scene.commands {
+        for command in &mut scene.commands {
             if matches!(command, RenderCommand::PushMaskLayer(_)) {
                 return Err("Masks are not supported by the vector PDF backend".into());
             }
             if let RenderCommand::GlyphRun(run) = command {
-                let Some((key, source)) = observed.next() else {
+                let Some((key, mut source)) = observed.next() else {
                     return Err("Painted glyph run has no Unicode source".into());
                 };
                 if key != Key::from_command(run) {
                     return Err("Painted glyph run does not match its Unicode source".into());
                 }
+                source.omit_tabs(run);
                 index.runs.push(source);
             }
         }

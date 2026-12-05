@@ -237,7 +237,7 @@ index 566ce00..62b9472 100644
              ua_stylesheets: vec![UserAgentStylesheet::default_sheet()],
              net_provider: Some(self.net_provider.clone()),
 diff --git upstream/src/layout/construct.rs patched/src/layout/construct.rs
-index e29794a..f0be64c 100644
+index e29794a..7523b63 100644
 --- upstream/src/layout/construct.rs
 +++ patched/src/layout/construct.rs
 @@ -3,7 +3,7 @@ use core::str;
@@ -378,8 +378,16 @@ index e29794a..f0be64c 100644
          element.special_data = SpecialElementData::TextInput(text_input_data);
  
          // An input focused before its editor existed (e.g. focused before the first layout)
+@@ -961,6 +969,7 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
+     styles.insert(StyleProperty::WhiteSpaceCollapse(
+         parley_style.white_space_collapse,
+     ));
++    styles.insert(StyleProperty::TabSize(parley_style.tab_size));
+     styles.insert(StyleProperty::Brush(parley_style.brush));
+     editor.set_alignment(alignment);
+     editor.set_base_direction(base_direction);
 diff --git upstream/src/layout/damage.rs patched/src/layout/damage.rs
-index b4eb03f..593c457 100644
+index b4eb03f..666ca88 100644
 --- upstream/src/layout/damage.rs
 +++ patched/src/layout/damage.rs
 @@ -221,6 +221,20 @@ impl BaseDocument {
@@ -403,8 +411,16 @@ index b4eb03f..593c457 100644
              let (mut damage, changed) = {
                  // Skip boxes whose node, style data, or previous style is unavailable.
                  let Some(node) = self.nodes.get_mut(anonymous_id) else {
+@@ -423,6 +437,7 @@ pub(crate) fn compute_layout_damage(old: &ComputedValues, new: &ComputedValues)
+         let new_text = new.get_inherited_text();
+         !std::ptr::eq(old_text, new_text)
+             && (old_text.white_space_collapse != new_text.white_space_collapse
++                || old_text.tab_size != new_text.tab_size
+                 || old_text.text_transform != new_text.text_transform
+                 || old_text.word_break != new_text.word_break
+                 || old_text.line_break != new_text.line_break
 diff --git upstream/src/layout/inline/build.rs patched/src/layout/inline/build.rs
-index 6cea481..3302cb3 100644
+index 6cea481..5fec91c 100644
 --- upstream/src/layout/inline/build.rs
 +++ patched/src/layout/inline/build.rs
 @@ -16,6 +16,7 @@ use crate::{
@@ -437,7 +453,17 @@ index 6cea481..3302cb3 100644
      // Create a parley tree builder
      let mut builder = layout_ctx.tree_builder(font_ctx, scale, true, &parley_style);
      if let Some(style) = root_node_style.as_deref() {
-@@ -310,8 +317,8 @@ pub(crate) fn build_inline_layout_into(
+@@ -171,6 +178,9 @@ pub(crate) fn build_inline_layout_into(
+                                 parley::StyleProperty::TextWrapMode(
+                                     stylo_to_parley::text_wrap_mode(s.clone_text_wrap_mode()),
+                                 ),
++                                parley::StyleProperty::TabSize(stylo_to_parley::tab_size(
++                                    s.slow_clone_tab_size(),
++                                )),
+                             ]
+                         });
+                         builder.push_style_modification_span(
+@@ -310,8 +320,8 @@ pub(crate) fn build_inline_layout_into(
                  // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
                  // dbg!(&data.content);
  
@@ -890,3 +916,30 @@ index 841a6c4..fa62a92 100644
      let viewport_size = euclid::Size2D::new(width, height);
      let device_pixel_ratio = euclid::Scale::new(viewport.scale());
      MediaData {
+diff --git upstream/src/stylo_to_parley.rs patched/src/stylo_to_parley.rs
+index 2d0139d..47a896e 100644
+--- upstream/src/stylo_to_parley.rs
++++ patched/src/stylo_to_parley.rs
+@@ -375,6 +375,14 @@ pub(crate) fn text_wrap_mode(input: stylo::TextWrapMode) -> parley::TextWrapMode
+     }
+ }
+ 
++pub(crate) fn tab_size(value: style::values::computed::NonNegativeLengthOrNumber) -> parley::TabSize {
++    use style::values::generics::length::LengthOrNumber;
++    match value {
++        LengthOrNumber::Number(number) => parley::TabSize::Spaces(number.0),
++        LengthOrNumber::Length(length) => parley::TabSize::Length(length.0.px()),
++    }
++}
++
+ pub(crate) fn white_space_collapse(input: stylo::WhiteSpaceCollapse) -> parley::WhiteSpaceCollapse {
+     match input {
+         stylo::WhiteSpaceCollapse::Collapse => parley::WhiteSpaceCollapse::Collapse,
+@@ -550,6 +558,7 @@ pub(crate) fn style(
+         letter_spacing,
+         text_wrap_mode,
+         white_space_collapse: white_space_collapse(itext_styles.white_space_collapse),
++        tab_size: tab_size(itext_styles.tab_size),
+         collapsed_space: if itext_styles
+             .text_transform
+             .contains(stylo::TextTransform::FULL_WIDTH)
