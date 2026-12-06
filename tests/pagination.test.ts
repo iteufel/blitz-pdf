@@ -320,6 +320,20 @@ test("moves text crossing a page edge to the next page", async () => {
   expect(text.transform[5]).toBeLessThan(150);
 });
 
+test("paginates a final paragraph with fractional line height", async () => {
+  const html = `${base}<div style="font-size:8pt;line-height:1.2">First line<br>Final line</div>`;
+  const result = await inspect(await renderPdf(html, { format: "A4" }));
+  expect(result.pages).toHaveLength(1);
+  expect(result.pages[0].text.trim()).toMatch(/^First line\s+Final line$/);
+});
+
+test.each([187, 190])("keeps a fractional final line intact after %ipx of content", async precedingHeight => {
+  const html = `${base}<div style="height:${precedingHeight}px">Intro</div><div style="font-size:8pt;line-height:1.2">Final line</div>`;
+  const result = await inspect(await renderPdf(html, options));
+  const pageText = result.pages.map(page => page.text.trim().replace(/\s+/g, " "));
+  expect(pageText).toEqual(precedingHeight === 187 ? ["Intro Final line"] : ["Intro", "Final line"]);
+});
+
 test("preserves every line of a multipage paragraph once", async () => {
   const lines = Array.from({ length: 30 }, (_, i) => `Line${i.toString().padStart(2, "0")}`).join("<br>");
   const result = await inspect(await renderPdf(`<style>body{margin:0}p{font-size:17px;line-height:25px;margin:0}</style><p>${lines}</p>`, { width: 300, height: 143 }));

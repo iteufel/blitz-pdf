@@ -434,6 +434,13 @@ impl Pagination {
                 }
             }
         }
+        // A rounded line box or its visible ink can end below the layout's
+        // scroll extent. Include it so the document end cannot bisect that line.
+        let total_height = self
+            .lines
+            .iter()
+            .map(|line| line.span.bottom)
+            .fold(total_height, f64::max);
         let mut pages = Vec::new();
         let mut start = 0.0;
         let mut next_break = 0;
