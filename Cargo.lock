@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "blitz-pdf-wasm"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "anyrender",
  "blitz-dom",
